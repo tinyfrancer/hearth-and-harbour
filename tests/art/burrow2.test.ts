@@ -130,7 +130,7 @@ describe('Thistlewood Burrow’s look (B20)', () => {
     const foes = new Hash();
     for (const id of FOES_BEFORE) foes.add(foePicture2(id, 'strike', 'left', 0, 1)!.picture.grid.d);
     expect(foes.hex).toBe('971c8342');
-    expect(new Hash().add(CAVE_TIDEPOOL.rgb.subarray(0, 423 * 24)).hex).toBe('b066c004');
+    expect(new Hash().add(CAVE_TIDEPOOL.rgb.subarray(0, 423 * 24)).hex).toBe('5922acec');
   });
 
   it('draws every tile kind in its own look on the same 24-pixel cells, never the grotto’s', () => {

@@ -37,7 +37,7 @@ const INKS = {
   blue: ['#cfe0ea', '#6f9fc4', '#3f74a6', '#274a7c'],
   crimson: ['#f59a6a', '#d64f38', '#a8332f', '#6b2434'],
   gold: ['#fff3c2', '#f7ce62', '#dd9a34', '#96602c'],
-  iron: ['#e6e3dc', '#a9a7ab', '#716f82', '#4c4257'],
+  iron: ['#e6e3dc', '#aba6a8', '#746c7e', '#4c4257'],
   linen: ['#fbf1d8', '#eedfbc', '#d2bd93', '#8d7a68'],
   sail: ['#fdf5e0', '#f3e6c8', '#d9c5a0', '#92806e'],
   glass: ['#e8f2ee', '#8fb9c4', '#5b8ca6', '#33597e'],
@@ -131,11 +131,12 @@ const LIT: readonly Mat[] = ['fire'];
  * shells, the whites of eyes) keep a little of the last light.
  */
 const NIGHT_INKS: Partial<Record<Mat, readonly string[]>> = {
+  wood: ['#b0907a', '#826052', '#5e4549', '#3b2d3e'],
   glass: ['#fff8dc', '#ffdc7c', '#f7a94a', '#c8622f'],
   lamp: ['#fff8dc', '#ffe596', '#f7b64f', '#a9592f'],
   gold: ['#ffe9a6', '#e8ae4c', '#a8703c', '#5c4350'],
   sail: ['#d8cfd0', '#b3aebd', '#8a8aa6', '#535a80'],
-  sea: ['#d9c3b0', '#4f7f98', '#2c5878', '#1b3a5c'],
+  sea: ['#d9c3b0', '#467e9c', '#26587f', '#183960'],
   eye: ['#efe6e2', '#d6ccd2', '#4c82a4', '#28486c', '#14152b', '#14152b', '#14152b'],
   plate: ['#f1ebe6', '#b9bccb', '#7b83a2', '#454c72'],
   silver: ['#f1ebe6', '#b4b7c6', '#767e9c', '#434a6e'],

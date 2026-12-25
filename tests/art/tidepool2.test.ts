@@ -180,7 +180,7 @@ describe('dungeon themes (B15)', () => {
       }
     expect(doors.hex).toBe('6dd7bc91');
     // Every colour the grotto had as it was: the town's and the cave's; new ramps only appended.
-    expect(hashOf(CAVE_DUSK.rgb.subarray(0, 1560))).toBe('4c92946');
+    expect(hashOf(CAVE_DUSK.rgb.subarray(0, 1560))).toBe('e4967b6a');
     expect(hashOf(CAVE_DUSK.rgb.subarray(400 * 24, 411 * 24))).toBe('876b17c0');
   });
 

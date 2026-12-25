@@ -31,7 +31,7 @@ import {
   steadyGlows,
   themeOf,
 } from '../../src/scene/grottoArt';
-import { overlayClusters } from '../../src/scene/stage';
+import { fitOverlay, overlayClusters } from '../../src/scene/stage';
 import { BURROW_DUNGEON } from './burrowBot';
 import { GROTTO_DUNGEON } from './grottoBot';
 
@@ -57,6 +57,28 @@ describe('the overlay, cut into patches', () => {
     // Far less to copy each frame than one box round them all.
     const area = (bs: readonly { w: number; h: number }[]) => bs.reduce((n, b) => n + b.w * b.h, 0);
     expect(area(overlayClusters([bar(10, 40), bar(700, 160)]))).toBeLessThan((782 * 172) / 3);
+  });
+});
+
+describe('an overlay canvas, sized to its patch', () => {
+  it('shows a device pixel each from the first, whatever size the page made it', () => {
+    for (const [w, h] of [
+      [100, 60],
+      [200, 90],
+      [300, 150],
+      [640, 200],
+    ] as const) {
+      const c = document.createElement('canvas');
+      fitOverlay(c, { w, h }, 3);
+      expect(c.width).toBeGreaterThanOrEqual(w);
+      expect(c.height).toBeGreaterThanOrEqual(h);
+      expect(parseFloat(c.style.width)).toBeCloseTo(c.width / 3, 3);
+      expect(parseFloat(c.style.height)).toBeCloseTo(c.height / 3, 3);
+      // A little smaller keeps what it has.
+      const had = c.width;
+      fitOverlay(c, { w: w - 10, h }, 3);
+      expect(c.width).toBe(had);
+    }
   });
 });
 

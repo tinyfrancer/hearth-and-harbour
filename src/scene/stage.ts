@@ -54,6 +54,26 @@ const unionOf = (a: Box, b: Box): Box => {
 };
 
 /**
+ * Sizes an overlay canvas for a patch `at` device pixels big. Grown to fit,
+ * never shrunk by a little: a canvas's size changed every frame is new memory
+ * every frame. A canvas new from the page has a size of its own (300 by 150)
+ * and none on screen until it is told one, even when the patch is that size.
+ */
+export function fitOverlay(
+  c: HTMLCanvasElement,
+  at: { readonly w: number; readonly h: number },
+  dpr: number,
+): void {
+  const w = Math.max(at.w, c.width < at.w * 2 ? c.width : 0);
+  const tall = Math.max(at.h, c.height < at.h * 2 ? c.height : 0);
+  if (c.width === w && c.height === tall && c.style.width) return;
+  c.width = w;
+  c.height = tall;
+  c.style.width = `${w / dpr}px`;
+  c.style.height = `${tall / dpr}px`;
+}
+
+/**
  * The overlay's boxes gathered into at most `most` boxes to draw on: two are
  * one where one box round both costs little more than the two (a quarter
  * more), or where they overlap; past `most`, the two whose box round both
@@ -941,15 +961,7 @@ export function stage(options: StageOptions): View {
         }
         return;
       }
-      // Grown to fit, never shrunk by a little: a canvas's size changed every frame is new memory every frame.
-      const w = Math.max(at.w, c.width < at.w * 2 ? c.width : 0);
-      const hgt = Math.max(at.h, c.height < at.h * 2 ? c.height : 0);
-      if (c.width !== w || c.height !== hgt) {
-        c.width = w;
-        c.height = hgt;
-        c.style.width = `${w / dpr}px`;
-        c.style.height = `${hgt / dpr}px`;
-      }
+      fitOverlay(c, at, dpr);
       const place = `translate(${at.x / dpr}px, ${at.y / dpr}px)`;
       if (c.style.transform !== place) c.style.transform = place;
       if (c.style.visibility !== '') c.style.visibility = '';
