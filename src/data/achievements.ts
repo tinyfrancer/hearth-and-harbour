@@ -15,7 +15,7 @@ const PRIZES = ['smugglers_cutlass', 'trollstone', 'poachers_longbow', 'wyrmscal
 // thing (a skill's firsts are for doing the skill, `made`, never for owning
 // what it gives: a sand crab's shells are not foraging), levels, mastery, fighting, thieving, bounties, potions, gear, the
 // store, the collection log, the Tidepool Cave and the grotto. In the order the page lists them.
-// Nothing is given for them yet; the house (S18) will give them a wall.
+// Each is a star on the house's chart (S18, src/data/house.ts), and a fifth of a point of comfort.
 const ROWS: Record<string, Row> = {
   first_log: {
     name: 'Timber!',
@@ -291,6 +291,26 @@ const ROWS: Record<string, Row> = {
     name: 'The Bigger They Are',
     text: 'Fell twenty-five hill ogres.',
     rule: { kind: 'kills', count: 25, monster: 'hill_ogre' },
+  },
+  first_fire: {
+    name: 'Hearth',
+    text: 'Light the hearth in your house.',
+    rule: { kind: 'furnished', id: 'hearth' },
+  },
+  snug: {
+    name: 'Snug as a Bug',
+    text: 'Make your house comfortable: comfort 25.',
+    rule: { kind: 'comfort', amount: 25 },
+  },
+  home: {
+    name: 'No Place Like It',
+    text: 'Make your house a proper home: comfort 60.',
+    rule: { kind: 'comfort', amount: 60 },
+  },
+  furnished: {
+    name: 'Full House',
+    text: 'Build everything there is to build in your house.',
+    rule: { kind: 'furnished' },
   },
   maul: {
     name: 'Most of a Tree',

@@ -32,6 +32,7 @@ import { fightEnded } from '../core/fight';
 import { drinkPotion } from '../core/potions';
 import { dungeonDef, newlyOpened } from '../core/dungeons';
 import { dailyModifier, newChallenges } from '../core/progress';
+import { build, dressAsWorn, furnishingDef, restUp, restXp, show } from '../core/house';
 import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../core/idleRun';
 import { remember, remembered } from '../core/remembered';
 import { firstClearOf, settleRun } from '../core/run';
@@ -60,6 +61,15 @@ import {
   putFirstStepsAway,
 } from './hints';
 import { tierCardDue, tierOpenedCard, tierSeenKey } from './tierCard';
+import { comeHome, houseLight, type AtHome } from './houseScene';
+import {
+  HOUSE_SEEN,
+  houseCard,
+  houseCardDue,
+  houseEntry,
+  houseView,
+  restedLine,
+} from './houseScreen';
 import { fullLook } from './look';
 import { counted, listed } from './format';
 import { rewardWords } from './dungeonWords';
@@ -232,6 +242,12 @@ export function mountApp(
   };
   /** Which of the records is open on the Character tab, if one is. */
   let records: 'log' | 'achievements' | null = null;
+  /**
+   * The house (S18), when its page is open: the tab it was come to from, where
+   * the hero is in it, and whose card is open, with which of its places.
+   */
+  let house: { from: TabId; me: AtHome; openId: string | null; openSpot: string | null } | null =
+    null;
   /** A scene has stopped the idle clock (a dungeon run is on). */
   let idlePaused = false;
   /**
@@ -262,6 +278,8 @@ export function mountApp(
   /** The away report on screen, until it is dismissed, and the achievements it earned. */
   let away: AwayReport | null = null;
   let awayEarned: string[] = [];
+  /** The rest that time away banked, for the report on screen. */
+  let awayRested = 0;
   /** The away report's overlay while it is up: laid over the screen, which is left alone. */
   let awayEl: HTMLElement | null = null;
   const toasts = h('div', { class: 'toasts', attrs: { role: 'status' } });
@@ -348,13 +366,22 @@ export function mountApp(
     // idle reads its days from the clock as it is.
     const time = now();
     state = alignIdleClock(result.state, time, utcOffset(time));
+    // Time away is also rest (S18): banked after the time is paid for, so it is
+    // spent on what is done next and never on the night that earned it.
+    const before = state.house.rested;
+    state = restUp(state, ms, content);
+    const rested = state.house.rested - before;
     save();
     // A quick reload is paid like any other gap but is not worth a report.
     // Coming back twice before reading the first report keeps the newer one,
     // and everything both earned.
     if (ms >= AWAY_MS && result.report) {
       awayEarned = [...(away ? awayEarned : []), ...state.achievements.slice(had)];
+      awayRested = state.house.rested;
       away = result.report;
+    } else if (rested > 0 && ms >= AWAY_MS) {
+      // Nothing was left running, so there is no report to say it in.
+      toast(restedLine(state.house.rested, restXp(state, content)), AWARD_MS);
     }
   };
 
@@ -368,6 +395,7 @@ export function mountApp(
     openItem = null;
     storeOpen = false;
     records = null;
+    house = null;
     sheetPanel = null;
     tab = 'skills';
     openSkill = null;
@@ -468,6 +496,31 @@ export function mountApp(
     toast(`The hero sets off for ${name}, and will keep at it till called home.`);
     act(result.state);
     return true;
+  };
+
+  /** Home: the house's page, which lives on the Character tab, remembering the way back. */
+  const goHome = (from: TabId): void => {
+    // Found by whichever way in: nothing more to point out.
+    if (state) state = remember(state, HOUSE_SEEN);
+    save();
+    house = { from, me: comeHome(), openId: null, openSpot: null };
+    tab = 'character';
+    records = null;
+    sheetPanel = null;
+    turnTo();
+  };
+
+  /** Take what was done in the house: keep it and redraw, or say why not. */
+  const houseAct = (
+    result: { ok: true; state: GameState } | { ok: false; reason: string },
+    said?: string,
+  ): void => {
+    if (!result.ok) {
+      toast(result.reason);
+      return;
+    }
+    if (said) toast(said);
+    act(result.state);
   };
 
   /** "To the harbour": the Town tab, with the harbour chart asked for. */
@@ -718,6 +771,18 @@ export function mountApp(
               },
             ),
           );
+        } else if (houseCardDue(game, content)) {
+          // The house, once there is what it takes to light a fire in it (S18): one pointer at a time.
+          list.el.prepend(
+            houseCard(
+              () => goHome('skills'),
+              () => {
+                if (state) state = remember(state, HOUSE_SEEN);
+                save();
+                redrawInPlace();
+              },
+            ),
+          );
         }
         return list;
       }
@@ -815,6 +880,37 @@ export function mountApp(
         bankArranged,
       );
     }
+    if (tab === 'character' && house) {
+      const home = house;
+      return houseView(
+        game,
+        content,
+        {
+          back: () => {
+            house = null;
+            tab = home.from;
+            turnTo();
+          },
+          build: (id) => {
+            const name = furnishingDef(content, id)?.name ?? id;
+            houseAct(build(state ?? game, id, content), `Done: ${name}.`);
+          },
+          show: (spotId, itemId) => houseAct(show(state ?? game, spotId, itemId, content)),
+          dress: (id) => houseAct(dressAsWorn(state ?? game, id, content)),
+          open: (id, spot) => {
+            home.openId = id;
+            home.openSpot = spot;
+          },
+        },
+        {
+          name: TABS.find((entry) => entry.id === home.from)!.label,
+          me: home.me,
+          light: houseLight(new Date(now()).getHours()),
+          openId: home.openId,
+          openSpot: home.openSpot,
+        },
+      );
+    }
     if (tab === 'character' && records) {
       const back = (): void => {
         records = null;
@@ -825,7 +921,8 @@ export function mountApp(
         : achievementsView(game, content, back);
     }
     if (tab === 'character') {
-      return characterView(game, content, sheetPanel, {
+      const door = houseEntry(game, content, () => goHome('character'));
+      return characterView(game, content, sheetPanel, door, {
         records: (page) => {
           records = page;
           sheetPanel = null;
@@ -918,6 +1015,7 @@ export function mountApp(
         // A first clear may open the next landing.
         syncTownDot();
       },
+      openHouse: () => goHome('town'),
       openBounties: () => {
         tab = 'skills';
         openSkill = null;
@@ -982,6 +1080,7 @@ export function mountApp(
         awayEl = null;
       },
       awayEarned,
+      awayRested > 0 ? restedLine(awayRested, state ? restXp(state, content) : 0) : '',
     );
     return awayEl;
   };
@@ -1073,7 +1172,7 @@ export function mountApp(
     }
     root.replaceChildren(
       h('header', { class: 'topbar' }, [
-        h('h1', { text: current.label }),
+        h('h1', { text: tab === 'character' && house ? 'Your house' : current.label }),
         h('span', { class: 'who', text: state.name }),
         // Their own face beside their name, in what they wear, on every tab: a tap
         // opens the sheet. (The scene's tests tap the scene's own canvas, so a
@@ -1087,6 +1186,7 @@ export function mountApp(
               click: () => {
                 tab = 'character';
                 records = null;
+                house = null;
                 render();
               },
             },
@@ -1122,6 +1222,7 @@ export function mountApp(
                     openItem = null;
                     storeOpen = false;
                     records = null;
+                    house = null;
                     galleryOpen = false;
                     sheetPanel = null;
                   }
@@ -1171,12 +1272,7 @@ export function mountApp(
       view?.update?.(state, time);
       return;
     }
-    if (!busy(state) && !state.health) {
-      // Nothing is passing in the game, but a screen may still be moving (a
-      // scene's walker): every view hears every frame.
-      view?.update?.(state, time);
-      return;
-    }
+    // Before the quiet case below: a page left hidden with nothing running is time away too, and rest.
     if (elapsed >= AWAY_MS) {
       const was = state;
       const reported = away;
@@ -1194,7 +1290,12 @@ export function mountApp(
       refresh(was, time);
       return;
     }
-
+    if (!busy(state) && !state.health) {
+      // Nothing is passing in the game, but a screen may still be moving (a
+      // scene's walker): every view hears every frame.
+      view?.update?.(state, time);
+      return;
+    }
     const before = state;
     state = takeStockOf(advance(state, elapsed, content));
     // What changed is said in a toast; which screens it changes is theirs to

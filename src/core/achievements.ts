@@ -1,6 +1,7 @@
 import type { AchievementDef, AchievementRule, Content } from './content';
 import { noteFinds } from './collection';
 import { dungeonDef } from './dungeons';
+import { builtDefs, comfortOf, isBuilt } from './house';
 import { modifierPool } from './progress';
 import { masteryLevel, masteryXp, skillLevel, stat, type GameState } from './state';
 
@@ -93,6 +94,14 @@ export function meets(state: GameState, rule: AchievementRule, content: Content)
       );
     case 'stat':
       return stat(state, rule.stat) >= rule.count;
+    case 'furnished':
+      if (rule.id) return isBuilt(state, rule.id);
+      return (
+        builtDefs(state, content).length >=
+        Math.max(1, rule.count ?? Object.keys(content.house ?? {}).length)
+      );
+    case 'comfort':
+      return comfortOf(state, content).total >= rule.amount;
   }
 }
 

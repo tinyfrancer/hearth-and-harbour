@@ -1099,6 +1099,19 @@ lantern light against a cold blue-green dark.
   dressed and lit three ways, the grounds, props, lantern states, clouds, mound and eruption, the
   cast in every pose lit and dark, the king in his three phases, the faces and the chart.
 
+### The house inside (S18)
+
+- One picture, 360 x 418 art pixels at the C scale: the house on the hill cut open, loft, hall and
+  cellar one above the other, drawn with the town's painters so the limewash, thatch and blue door
+  match outside. Everything is where `src/art/house2/plan.ts` says, in numbers; taps and feet read
+  the numbers, never the drawing.
+- A room not opened up is dark but whole: its beams and stones show as edges, never as blotches.
+- A piece is lit from the upper left, outlined, and throws a short shadow on what is behind it. It
+  fills its box; only a flue, a cord or a hook may reach past.
+- What is on show is the menus' own 24-pixel icon, at one pixel to an art pixel; the armour stand
+  is the character's own figure turned to pine and dressed in the real layers.
+- By evening each light stays in its own room: the fire does not shine through the floor.
+
 ### The harbour chart (B15)
 
 The chart the rowing boat opens: a hand-drawn sea chart in the game's pixels, day only (paper).

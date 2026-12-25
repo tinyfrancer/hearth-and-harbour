@@ -69,6 +69,7 @@ function shellSpy(): Shell & { calls: string[] } {
     pauseIdle: (on) => calls.push(`pause:${on}`),
     fullScreen: (on) => calls.push(`full:${on}`),
     settleRun: () => calls.push('settle'),
+    openHouse: () => calls.push('house'),
   };
 }
 
@@ -217,9 +218,13 @@ describe('the Town tab', () => {
     expect(shell.calls).toEqual(['skill:smithing']);
   });
 
-  it('walks up to the house', () => {
-    const view = shown();
-    expect(walkUpTo(view, 'house')!.querySelector('h2')!.textContent).toBe('Your house');
+  it('walks up to the house, and goes in', () => {
+    const shell = shellSpy();
+    const view = shown(shell);
+    const panel = walkUpTo(view, 'house')!;
+    expect(panel.querySelector('h2')!.textContent).toBe('Your house');
+    press(panel, 'Go in');
+    expect(shell.calls).toEqual(['house']);
   });
 
   it('opens the trader from the stall, and the oak offers Woodcutting', () => {

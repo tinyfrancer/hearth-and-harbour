@@ -10,7 +10,17 @@ import { levelForXp } from './xp';
  *
  * States are never changed in place: every rule returns a new one.
  */
-export const GAME_STATE_VERSION = 12;
+export const GAME_STATE_VERSION = 13;
+
+/** The character's house (S18, src/core/house.ts): what is built, what is on show, and rest. */
+export interface House {
+  /** FurnishingDef ids built, each once, in the order built. */
+  built: string[];
+  /** What stands in each place to show things, by SpotDef id: an item id, each shown once. */
+  shown: Record<string, string>;
+  /** Completions still to be done well rested, each paying more XP. A whole number. */
+  rested: number;
+}
 
 export interface ActiveAction {
   /** An ActionDef id. */
@@ -310,6 +320,7 @@ export interface GameState {
    * remembered. Only ever added to.
    */
   seen: string[];
+  house: House;
 }
 
 /** Eat below half health, unless the player says otherwise. */
@@ -368,6 +379,7 @@ export function newGame(name: string, now: number, look: Look = {}): GameState {
     run: null,
     idleRun: null,
     seen: [],
+    house: { built: [], shown: {}, rested: 0 },
   };
 }
 

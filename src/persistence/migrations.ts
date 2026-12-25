@@ -76,6 +76,10 @@ const MIGRATIONS: Record<number, MigrationStep> = {
   // neck until now; one worn there moves to the back (empty in every older
   // save), freeing the neck for an amulet. Nothing else was a cloak.
   11: (state) => ({ ...state, equipment: cloakToBack(record(state.equipment)) }),
+  // The house (S18): it was four walls and an echo to everyone made before it, so nothing is built,
+  // nothing is on show and nobody is rested. What they have found, cleared and earned is in the
+  // save already, and is there to be shown.
+  12: (state) => ({ ...state, house: { built: [], shown: {}, rested: 0 } }),
 };
 
 /** The one thing that ever went on the back but was worn at the neck before version 12. */

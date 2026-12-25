@@ -6,6 +6,36 @@ the Burrow as a landing to come (Needs, wave 21).
 
 ## Done
 
+- S18: the house (branch `house/s18-hearth`), one session across all three lanes' folders: rules,
+  art, page and town door together. **Save version 13**: step 12 adds
+  `house: { built: [], shown: {}, rested: 0 }` and changes nothing else.
+  - **Rules** (`src/core/house.ts`): `build`, `show`, `dressAsWorn`, `comfortOf`, `houseRank`,
+    `restUp`. Comfort is worked out from the save, never kept. A find (`findIds`) is anything no
+    action makes, no monster always drops and no shop sells for coins at will; it counts double.
+  - **Rest**: `restUp` banks it once, in the app's return from time away, after `catchUp` has paid
+    for that time; `advance` only spends it, so `advance(a)` then `advance(b)` is still
+    `advance(a + b)` (tested with rest, a potion and a bench together). 20 completions an hour plus
+    one a point of comfort, eight hours at most (sixteen with the bed), each paying 50% more XP
+    (75% with the fireback). Not thefts, not fights.
+  - **Trades**: the kitchen, workbench and still are 5% quicker, added to a potion's percent
+    (`durationAt`'s fourth argument).
+  - **Prices**: the hearth is within a first hour; tier 1's fourteen come to 4.9 hours of the best
+    gathering at level 20 (materials at sale value); tier 2's three to 5.4 hours at 39.
+  - **Balance** (`tests/data/house.test.ts`), level-20 willow: half an hour after a night away pays
+    about a quarter more XP from a hearth alone and 1.75 times from the finest house; sixteen
+    hours' idling under 1% and under 6%.
+  - **Achievements**: four more (58); the rules gain `furnished` and `comfort`. The chart has room
+    for sixty stars: past that, `STARS2` (src/art/house2/plan.ts) wants another row.
+  - **Art**: `src/art/houseArt.ts` is the door; layout is numbers in `house2/plan.ts` and a test
+    holds the drawing to them. A new furnishing needs a row in `src/data/house.ts`, a box in
+    `FURNISHING2` and a drawing in `house2/pieces.ts`; a new dungeon's trophy a row in `TROPHIES`,
+    a place in `TROPHY2` and a drawing.
+  - **Page** (`src/ui/houseScreen.ts`, `houseScene.ts`): on the Character tab, from its Home card,
+    the house's door in town, and a card on Skills the first time the hearth could be lit.
+  - **Changed on purpose**: a page left hidden with nothing running is now time away too (it was
+    ignored, since nothing was owed; now rest is).
+  - **Left out**: pets, a garden, tier 3 pieces, sound.
+
 - Wave 21: Thistlewood Burrow opened, finished (branch `lane-a/w21-burrow-open`, PR #99:
   wave 20's PR 4, rebased, and this wave's commits on top). **Save version unchanged (12).**
   - **Lane C's numbers, reconciled**: #96 asked for thicker hides and a Burrow rations day of its

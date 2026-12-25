@@ -3,6 +3,7 @@ import {
   MASTERY_SPEED_PER_LEVEL,
   actionDuration,
   affordable,
+  restedFor,
   xpPerCompletion,
 } from '../core/actions';
 import { DEFENCE, VITALITY, monsterDef, playerCombat } from '../core/combat';
@@ -22,6 +23,7 @@ import { button, h, setText, titled } from './dom';
 import { formatNumber, formatSeconds } from './format';
 import { bountyEntry } from './bountyScreen';
 import { markCard } from './markCard';
+import { restedPanel } from './houseScreen';
 import { potionPanel } from './potionPanel';
 import { totalLevel } from '../core/achievements';
 import { combatLevel } from '../core/bounty';
@@ -32,6 +34,8 @@ import { lockedTitle, tierChip, tierLockLine } from './tierMarks';
 
 /** CSS pixels to an art pixel for the hero at work on the running action's card. */
 const CARD_STAGE_SCALE = 1.34;
+
+const isRested = (state: GameState): boolean => state.house.rested > 0;
 
 /** What the character is doing in this skill right now, or nothing. */
 function doing(state: GameState, skill: SkillDef, content: Content): string {
@@ -133,13 +137,16 @@ export function skillListView(
   ]);
   const potion = potionPanel(state, content);
   if (potion?.update) updates.push(potion.update);
+  const rested = restedPanel(state, content);
+  if (rested?.update) updates.push(rested.update);
   const update = (now: GameState): void => updates.forEach((apply) => apply(now));
   update(state);
   return {
-    el: h('div', { class: 'stack groups' }, [head, potion?.el, ...sections]),
+    el: h('div', { class: 'stack groups' }, [head, potion?.el, rested?.el, ...sections]),
     update,
-    // Only a potion coming or going changes what the list is built of.
-    stale: (before, after) => before.potion?.item !== after.potion?.item,
+    // Only a potion or a rest coming or going changes what the list is built of.
+    stale: (before, after) =>
+      before.potion?.item !== after.potion?.item || isRested(before) !== isRested(after),
   };
 }
 
@@ -342,8 +349,10 @@ export function skillPageView(
       // A number a potion changes is shown changed, in the potion's colour.
       setText(time, formatSeconds(duration));
       time.classList.toggle('potion-helped', potion?.effect.kind === 'speed');
-      setText(xpEach, `${xpPerCompletion(action, potion)} XP`);
+      const rested = restedFor(now, action, content);
+      setText(xpEach, `${xpPerCompletion(action, potion, rested)} XP`);
       xpEach.classList.toggle('potion-helped', potion?.effect.kind === 'xp');
+      xpEach.classList.toggle('rest-helped', rested > 0);
       const level = masteryLevel(now, action.id);
       const quicker = Number(((level - 1) * MASTERY_SPEED_PER_LEVEL * 100).toFixed(1));
       // Written only when changed: a long page (S22's tiers) has many cards updated each frame.
@@ -420,6 +429,8 @@ export function skillPageView(
 
   const potion = potionPanel(state, content, skill.id);
   if (potion?.update) updates.push(potion.update);
+  const rested = restedPanel(state, content, skill.id);
+  if (rested?.update) updates.push(rested.update);
   const helps = (now: GameState): string | null => {
     const item = now.potion && content.items[now.potion.item];
     return item?.potion?.skills.includes(skill.id) ? item.id : null;
@@ -442,6 +453,7 @@ export function skillPageView(
         xpText,
       ]),
       potion?.el,
+      rested?.el,
       ...cards,
     ]),
     update,
@@ -452,6 +464,7 @@ export function skillPageView(
       skillLevel(before, skill.id) !== skillLevel(after, skill.id) ||
       before.action?.id !== after.action?.id ||
       helps(before) !== helps(after) ||
+      isRested(before) !== isRested(after) ||
       tiers.some(
         (tier) => tierUnlocked(before, tier, content) !== tierUnlocked(after, tier, content),
       ),

@@ -6,13 +6,15 @@ import { formatDuration, formatNumber, listed } from './format';
 
 /**
  * The away report: what the character got done while the game was shut, and
- * the achievements (by id) that time earned.
+ * the achievements (by id) that time earned, and how rested it left them, in a
+ * line (S18).
  */
 export function awayReportOverlay(
   report: AwayReport,
   content: Content,
   dismiss: () => void,
   earned: readonly string[] = [],
+  rested = '',
 ): HTMLElement {
   const action = report.actionId ? content.actions[report.actionId] : undefined;
   const skill = action && content.skills[action.skill];
@@ -169,6 +171,7 @@ export function awayReportOverlay(
         ...unlocked,
         ...mastery,
         potion && h('p', { class: 'potion-text', text: potion }),
+        rested && h('p', { class: 'rest-text', attrs: { 'data-away-rested': '' }, text: rested }),
         ...earned.map((id) =>
           h('p', {
             class: 'award-name',

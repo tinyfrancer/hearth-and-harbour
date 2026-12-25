@@ -178,9 +178,10 @@ const SIGNPOST: Use = {
 const HOUSE: Use = {
   name: 'Your house',
   lines: [
-    'Limewash, thatch and a blue door, and the key is already in your pocket. Not much inside yet but echoes.',
+    'Limewash, thatch and a blue door, and the key is already in your pocket. What is inside is up to you.',
   ],
   duskLines: ['A lamp in the window, as if someone were waiting up. It was you. You left it on.'],
+  button: { label: 'Go in', opens: { house: true } },
 };
 const OAK: Use = {
   name: 'Oak',

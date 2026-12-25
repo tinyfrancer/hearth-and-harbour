@@ -322,6 +322,16 @@ function saveProblem(state: Record<string, unknown>): string | null {
   if (!isIdList(seen) || seen.length > SEEN_MAX || !seen.every(isSeenKey)) {
     return 'what is remembered should be a list of short keys, each once';
   }
+  const { house } = state;
+  if (
+    !isRecord(house) ||
+    !isIdList(house.built) ||
+    !isRecord(house.shown) ||
+    !isIdList(Object.values(house.shown)) ||
+    !isWhole(house.rested)
+  ) {
+    return 'the house should be what is built, what is on show (each thing once) and rest';
+  }
   const { idleRun } = state;
   if (idleRun !== null && !isIdleRun(idleRun)) {
     return 'the dungeon being run idle is not one';
