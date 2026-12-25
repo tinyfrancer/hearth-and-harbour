@@ -20,9 +20,9 @@ const WHITEST = [255, 247, 226] as const;
 
 /** Where each ring ends, from the light out, and how much of its ink it holds. */
 const RINGS = [
-  [0.36, 0.78],
-  [0.66, 0.46],
-  [0.94, 0.2],
+  [0.36, 1],
+  [0.66, 0.66],
+  [0.94, 0.32],
 ] as const;
 
 /** How much light falls `d` (0 the light, 1 its reach) away, at `angle`; `soft` is one dot, as a share of the reach. */
