@@ -576,7 +576,77 @@ export type AchievementRule =
   /** Pockets picked, or times caught, at all marks together. */
   | { kind: 'thefts'; count: number; caught?: boolean }
   /** One of the running counts (`GameState.stats`) at least this high. */
-  | { kind: 'stat'; stat: StatId; count: number };
+  | { kind: 'stat'; stat: StatId; count: number }
+  /** The house (S18): this furnishing built, or so many of any (all of them if both are left out). */
+  | { kind: 'furnished'; id?: string; count?: number }
+  /** The house at least this comfortable (`comfortOf`, src/core/house.ts). */
+  | { kind: 'comfort'; amount: number };
+
+/* ----- The house (S18) ----- */
+
+/** The rooms of the house, from the roof down. The hall is there from the start. */
+export const ROOMS = ['loft', 'hall', 'cellar'] as const;
+export type RoomId = (typeof ROOMS)[number];
+
+/**
+ * What a place to show things takes: something worn in one of these slots, or
+ * anything at all (`'any'`). A closed set, read by `mayShow` (src/core/house.ts).
+ */
+export type SpotTakes = readonly Slot[] | 'any';
+
+/** One place in the house to put something you have found. */
+export interface SpotDef {
+  /** `<furnishing>.<slug>`: kept in the save, so never changed. */
+  id: string;
+  /** What the place is called, for its picker and a screen reader: "Head". */
+  name: string;
+  takes: SpotTakes;
+}
+
+/**
+ * What a furnishing does beyond comfort, as a closed set:
+ * - `speed`: actions of these skills quicker, in percent, added to a potion's.
+ * - `rest`: rest banked for this many hours away, in place of the usual
+ *   (`REST_HOURS`); the longest built counts.
+ * - `restXp`: rested XP this many percent higher, on top of `REST_XP`.
+ */
+export type HouseEffect =
+  | { kind: 'speed'; skills: readonly string[]; percent: number }
+  | { kind: 'rest'; hours: number }
+  | { kind: 'restXp'; percent: number };
+
+/** Something to build in the house, once, for coins and things from the bank. */
+export interface FurnishingDef {
+  id: string;
+  name: string;
+  /** A line of flavour. */
+  description: string;
+  room: RoomId;
+  /** What building it takes. */
+  coins: number;
+  uses: readonly { item: string; qty: number }[];
+  /** Furnishings that have to be built first (a bed wants a loft). */
+  needs?: readonly string[];
+  /** The tier it belongs to: left out, tier 1. */
+  tier?: number;
+  /** How much cosier it makes the house by itself. */
+  comfort: number;
+  effect?: HouseEffect;
+  /** Places it gives to show things found. */
+  spots?: readonly SpotDef[];
+  /** Hangs the trophies of dungeons cleared (`Content.trophies`). */
+  trophies?: true;
+  /** Shows a star for each achievement earned. */
+  stars?: true;
+}
+
+/** What hangs on the wall once a dungeon has been cleared by hand. */
+export interface TrophyDef {
+  /** The DungeonDef id it comes from. */
+  id: string;
+  name: string;
+  description: string;
+}
 
 export interface Content {
   skills: Readonly<Record<string, SkillDef>>;
@@ -596,4 +666,8 @@ export interface Content {
   modifiers?: Readonly<Record<string, ModifierDef>>;
   /** Things to have done, in the order the page lists them. */
   achievements?: Readonly<Record<string, AchievementDef>>;
+  /** What can be built in the house, in the order it lists them. */
+  house?: Readonly<Record<string, FurnishingDef>>;
+  /** What a first clear hangs on the house's wall, by dungeon id. */
+  trophies?: Readonly<Record<string, TrophyDef>>;
 }

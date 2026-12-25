@@ -19,7 +19,7 @@ const logged = (collection: string[]) => ({
  * What version 9 adds (wave 13): an unread notice board, no last target,
  * auto bounty off, no run kept, and a bare chin on whatever look there was;
  * what version 10 adds (wave 16): nothing remembered yet; and what version 11
- * adds (wave 17): no dungeon run idle.
+ * adds (wave 17): no dungeon run idle; and what version 13 adds (S18): an empty house.
  */
 const boarded = (look: Record<string, string> = {}) => ({
   bountyBoard: [],
@@ -29,6 +29,7 @@ const boarded = (look: Record<string, string> = {}) => ({
   look: { beard: 'none', ...look },
   seen: [],
   idleRun: null,
+  house: { built: [], shown: {}, rested: 0 },
 });
 
 /** What versions 6 and 7 add to a save made at `createdAt`: no fight, no food, dice of its own. */
@@ -323,7 +324,30 @@ describe('migrateGameState', () => {
       ...bare,
       version: GAME_STATE_VERSION,
     });
-    expect(GAME_STATE_VERSION).toBe(12);
+  });
+
+  it('brings a version 12 save (the live game before the house) up to date, losing nothing', () => {
+    const v12: Record<string, unknown> = {
+      ...newGame('Cody', 5),
+      version: 12,
+      coins: 1234,
+      skills: { woodcutting: 9000, cooking: 400 },
+      bank: { pine_logs: 60, pearl: 3 },
+      equipment: { back: { item: 'red_cloak', qty: 1 } },
+      action: { id: 'chop_pine', progressMs: 120 },
+      collection: ['pine_logs', 'pearl', 'red_cloak'],
+      achievements: ['first_log'],
+      dungeons: { tidepool_cave: { clears: 2, bestMs: 90_000 } },
+    };
+    delete v12.house;
+    const moved = migrateGameState(structuredClone(v12));
+    // Everything it held is as it was; the house is there, and empty.
+    expect(moved).toEqual({
+      ...v12,
+      version: GAME_STATE_VERSION,
+      house: { built: [], shown: {}, rested: 0 },
+    });
+    expect(GAME_STATE_VERSION).toBe(13);
   });
 
   it('walks every step in order and stamps the version as it goes', () => {

@@ -17,11 +17,12 @@ export interface Box {
   readonly h: number;
 }
 
-/** Where a button in a scene takes the player: a tab, one skill's page, or a dungeon by its id. */
+/** Where a button in a scene takes the player: a tab, one skill's page, a dungeon by its id, or home. */
 export type Opens =
   | { readonly tab: Parameters<Shell['openTab']>[0] }
   | { readonly skill: string }
-  | { readonly dungeon: string };
+  | { readonly dungeon: string }
+  | { readonly house: true };
 
 /** What walking up to a thing shows: its name, a line or two, and perhaps a button. */
 export interface Use {

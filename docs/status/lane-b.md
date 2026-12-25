@@ -1389,6 +1389,10 @@ other id is null, never an error. Also exported: `itemIconPicture(id)` and
 
 ## Done
 
+- S18, the house (Dec 2026): its inside is drawn in `src/art/house2/` with the town's own painters
+  (door `src/art/houseArt.ts`). The account is in `docs/status/lane-a.md`; the rules for drawing in
+  it are in the style guide, "The house inside (S18)".
+
 - **B14: the title screen** (PR #57, merged; this PR). Review sheets in
   `/home/claude/lane-shots/w14-b/`: `title-390.png` (1170 x 2532), `title-360.png`,
   `title-430.png`, `title-2625.png`, `title-land.png`, `title-tablet.png` (each with a mock menu

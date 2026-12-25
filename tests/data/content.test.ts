@@ -778,7 +778,8 @@ describe('the content tables', () => {
   it('has about forty achievements over real things, with names and lines', () => {
     const all = Object.values(CONTENT.achievements!);
     expect(all.length).toBeGreaterThanOrEqual(22);
-    // Fifty since S22's eight for tier 2 (wave 19); raised on purpose as the content grows.
+    // Fifty since S22's eight for tier 2 (wave 19), fifty-eight since the house's four (S18) and the
+    // burrow's; raised on purpose as the content grows, and the house's chart has room for sixty.
     expect(all.length).toBeLessThanOrEqual(60);
     expect(all.some((def) => def.hidden)).toBe(true);
     const names = new Set<string>();
@@ -822,6 +823,9 @@ describe('the content tables', () => {
         (rule.kind === 'idleRuns' && rule.dungeon)
       ) {
         expect(CONTENT.dungeons![rule.dungeon!], def.id).toBeDefined();
+      }
+      if (rule.kind === 'furnished' && rule.id) {
+        expect(CONTENT.house![rule.id], def.id).toBeDefined();
       }
       if (rule.kind === 'collected') {
         expect(rule.count, def.id).toBeLessThanOrEqual(collectable(CONTENT).length);

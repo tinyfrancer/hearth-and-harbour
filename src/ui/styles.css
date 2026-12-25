@@ -10,6 +10,7 @@
   --green: #74c256;
   --blue: #3fb2e2;
   --violet: #c08ae8;
+  --ember: #f0954a;
   --danger: #d85a50;
   --line: #3b3350;
   --scrim: rgb(21 17 31 / 85%);
@@ -2264,4 +2265,129 @@ button.card:active {
 
 .first-steps .row > .btn {
   font-size: 16px;
+}
+
+/*
+ * Your house (S18): the picture of it edge to edge, whatever can be tapped in
+ * it laid over it, and the card of what was tapped at the foot of the screen,
+ * as the bank's is. Something not built yet is a dashed outline with a plus.
+ */
+.house-frame {
+  margin: 0 -16px;
+  padding: 6px 0 0;
+  background: var(--backdrop);
+  overflow: hidden;
+}
+
+.house-scene {
+  position: relative;
+  /* A phone narrower than the picture sees its middle, not its left. */
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.house-picture {
+  display: block;
+}
+
+.house-spot {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+/* A plus where something could go; its whole outline only while its card is open. */
+.house-spot[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 var(--px) var(--gold-bright);
+}
+
+.house-spot.ghost[aria-pressed='true'] {
+  border: var(--px) dashed var(--gold-bright);
+  box-shadow: none;
+}
+
+.house-spot:focus-visible {
+  outline: var(--px) solid var(--gold-bright);
+  outline-offset: 1px;
+}
+
+.house-plus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  background: var(--panel);
+  border: var(--px) solid var(--line);
+  color: var(--text-muted);
+  font-size: 20px;
+  line-height: 1;
+}
+
+.ghost.ready > .house-plus {
+  background: var(--gold);
+  border-color: var(--gold-bright);
+  color: var(--panel);
+  font-weight: 700;
+}
+
+.house-row {
+  border-color: var(--line);
+}
+
+.house-row.affordable {
+  border-color: var(--gold);
+}
+
+.house-row.affordable .hint {
+  color: var(--green);
+}
+
+.house-sheet .item-card {
+  flex: 1;
+}
+
+.house-places {
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+}
+
+.bank-cell.unfilled {
+  border-style: dashed;
+}
+
+.place-word {
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1.1;
+  text-align: center;
+}
+
+/* A rare find, worth more on show. */
+.cell-star {
+  position: absolute;
+  left: 3px;
+  top: 0;
+  color: var(--gold-bright);
+  font-size: 13px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+/* Being rested: the hearth's own colour, wherever it is told. */
+.panel.rested {
+  border-color: var(--ember);
+}
+
+.panel.rested h2,
+.rest-text,
+.rate .rest-helped {
+  color: var(--ember);
 }

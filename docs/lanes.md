@@ -163,7 +163,7 @@ The last pieces of the idle game before Cody plays it for a few days and judges 
   first of each kind of thing, level milestones, mastery, a bounty streak, a potion drunk, a
   full set worn, a monster's rare drop, a dungeon cleared. A toast when one is earned, live or
   on return; a page listing them, earned and not. Hidden ones are welcome. No rewards yet beyond
-  the having of them; the house (S18) will give them somewhere to live.
+  the having of them; the house (S18) gives them somewhere to live.
 - **Tab icons.** Make the tab bar show `tabIcon(id)` from `src/art/icons.ts` when it gives one,
   falling back to the old glyph when it gives null (as it does today).
 - **The notice board.** Add `openBounties()` to the `Shell` (and implement it), so the town can

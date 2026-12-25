@@ -64,6 +64,11 @@ export interface Shell {
    */
   openBounties?(): void;
   /**
+   * Go in at your own front door (S18): the house's page, whose way back is
+   * the town. Optional, like `openBounties`.
+   */
+  openHouse?(): void;
+  /**
    * Keep the dungeon run under way so a reload or a dropped page takes it up
    * again: the scene's own snapshot (`savedRunOf` in src/scene/runSave.ts),
    * on entering a room, every few seconds and when the page is hidden; null

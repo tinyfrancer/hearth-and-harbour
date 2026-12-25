@@ -398,6 +398,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
         play = closePanel(shownPlay());
         if ('tab' in opens) shell?.openTab(opens.tab);
         else if ('skill' in opens) shell?.openSkill(opens.skill);
+        else if ('house' in opens) shell?.openHouse?.();
         else enter(opens.dungeon);
       },
       label: 'Gullwick, the town. Tap the ground to walk there, or tap something to walk up to it.',

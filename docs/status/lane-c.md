@@ -179,6 +179,9 @@ is still paid, as before). Each mask of burning lanterns is its own painted look
 
 ## Done
 
+- S18, the house (Dec 2026): the town's house has a **Go in** button (`Opens` gains
+  `{ house: true }`, `Shell` gains `openHouse`). The account is in `docs/status/lane-a.md`.
+
 - **Wave 21: Thistlewood Burrow on lane B's art, balanced on the tables, ready to open.** One PR
   (#100). The grotto and the cave did not move: `grottoRun`, `caveRun`, `scaleTimeline`,
   `grottoRules`, `modifierRun` and every grotto and cave test pass with their expectations

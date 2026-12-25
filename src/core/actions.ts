@@ -1,6 +1,7 @@
 import { leaveTask, rest } from './combat';
 import type { ActionDef, Content, PotionDef } from './content';
 import { advanceFight } from './fight';
+import { quickerAtHome, restHelps, restXp } from './house';
 import { advanceIdleRun } from './idleRun';
 import { extrasIn, potionFor } from './potions';
 import { bankCount, masteryLevel, masteryXp, type GameState } from './state';
@@ -17,7 +18,8 @@ export const MASTERY_SPEED_PER_LEVEL = 0.002;
 
 /**
  * How long one completion takes at a mastery level, under a potion if one is
- * helping. A whole number of milliseconds, rounded once, so that sums of them
+ * helping, and `home` percent quicker for what the house has for it (the two
+ * add up). A whole number of milliseconds, rounded once, so that sums of them
  * are exact and time cut into frames adds up to the same as time taken whole.
  * A theft's attempts always take their set time: mastery of a mark makes it
  * surer, not quicker.
@@ -26,9 +28,10 @@ export function durationAt(
   action: ActionDef,
   mastery: number,
   potion: PotionDef | null = null,
+  home = 0,
 ): number {
   if (action.steal) return action.durationMs;
-  const quicker = potion?.effect.kind === 'speed' ? potion.effect.percent : 0;
+  const quicker = home + (potion?.effect.kind === 'speed' ? potion.effect.percent : 0);
   return Math.max(
     1,
     Math.round(
@@ -38,17 +41,32 @@ export function durationAt(
 }
 
 /**
- * Skill XP for one completion, under a potion if one is helping. Rounded here,
- * once per completion, so a potion's bonus is never a fraction carried along.
+ * Skill XP for one completion, under a potion if one is helping and `rested`
+ * percent more if it is done well rested (the two add up). Rounded here,
+ * once per completion, so a bonus is never a fraction carried along.
  */
-export function xpPerCompletion(action: ActionDef, potion: PotionDef | null = null): number {
-  const more = potion?.effect.kind === 'xp' ? potion.effect.percent : 0;
+export function xpPerCompletion(
+  action: ActionDef,
+  potion: PotionDef | null = null,
+  rested = 0,
+): number {
+  const more = rested + (potion?.effect.kind === 'xp' ? potion.effect.percent : 0);
   return Math.round((action.xp * (100 + more)) / 100);
 }
 
 /** How long one completion takes this character right now. */
 export function actionDuration(state: GameState, action: ActionDef, content: Content): number {
-  return durationAt(action, masteryLevel(state, action.id), potionFor(state, action, content));
+  return durationAt(
+    action,
+    masteryLevel(state, action.id),
+    potionFor(state, action, content),
+    quickerAtHome(state, action, content),
+  );
+}
+
+/** How much more XP the next completion pays for being rested, in percent: 0 when it is not. */
+export function restedFor(state: GameState, action: ActionDef, content: Content): number {
+  return state.house.rested > 0 && restHelps(action) ? restXp(state, content) : 0;
 }
 
 /**
@@ -97,13 +115,15 @@ export function missingInput(
 
 /**
  * Pay `count` completions of an action: materials out, items, XP and mastery
- * in, and a charge of the potion helping it (if any) for each.
+ * in, and a charge of the potion helping it (if any) for each, and of rest
+ * if they are done rested (`rested`, the percent more XP that pays).
  */
 function complete(
   state: GameState,
   action: ActionDef,
   count: number,
   potion: PotionDef | null,
+  rested: number,
 ): GameState {
   const charges = potion ? state.potion!.charges : 0;
   const extras =
@@ -122,7 +142,8 @@ function complete(
     bank,
     skills: {
       ...state.skills,
-      [action.skill]: (state.skills[action.skill] ?? 0) + xpPerCompletion(action, potion) * count,
+      [action.skill]:
+        (state.skills[action.skill] ?? 0) + xpPerCompletion(action, potion, rested) * count,
     },
     mastery: {
       ...state.mastery,
@@ -133,6 +154,7 @@ function complete(
       : charges > count
         ? { ...state.potion!, charges: charges - count }
         : null,
+    house: rested > 0 ? { ...state.house, rested: state.house.rested - count } : state.house,
   };
 }
 
@@ -143,12 +165,15 @@ function complete(
  * completions by arithmetic, never by looping over ticks, and
  * advance(a) then advance(b) always equals advance(a + b).
  *
- * Two things change as it goes: mastery, which makes the action quicker, and
- * a potion, which helps until its charges are spent. So the time is spent in
- * stretches, each at one mastery level under one potion (or none), each ending
- * on the completion that reaches the next level or uses the last charge: at
- * most 99 of them. Time left over at a boundary carries into the next stretch
- * as milliseconds, so it does not matter where a cut fell.
+ * Three things change as it goes: mastery, which makes the action quicker, a
+ * potion, which helps until its charges are spent, and rest (S18), which pays
+ * more XP until it is used up. So the time is spent in stretches, each at one
+ * mastery level under one potion (or none), rested or not, each ending on the
+ * completion that reaches the next level or uses the last charge or the last
+ * of the rest: at most a hundred or so of them. What the house makes quicker
+ * never changes while time passes, only when something is built. Time left
+ * over at a boundary carries into the next stretch as milliseconds, so it does
+ * not matter where a cut fell.
  *
  * Three things the character can be doing go by chance, a fight, a dungeon
  * run idle and a theft: `advanceFight` (src/core/fight.ts), `advanceIdleRun`
@@ -184,13 +209,15 @@ function work(state: GameState, ms: number, content: Content): GameState {
     return advanceTheft(state, action, ms);
   }
   const perCompletion = masteryXpPer(action);
+  const home = quickerAtHome(state, action, content);
   /** Time in hand: what was already put into the bar, plus what has just passed. */
   let time = state.action!.progressMs + ms;
   let next = state;
   for (;;) {
     const mastery = masteryLevel(next, action.id);
     const potion = potionFor(next, action, content);
-    const duration = durationAt(action, mastery, potion);
+    const rested = restedFor(next, action, content);
+    const duration = durationAt(action, mastery, potion, home);
     const byTime = Math.floor(time / duration);
     const canPay = affordable(next, action);
     const toNextMastery =
@@ -198,9 +225,10 @@ function work(state: GameState, ms: number, content: Content): GameState {
         ? Infinity
         : Math.ceil((xpForLevel(mastery + 1) - masteryXp(next, action.id)) / perCompletion);
     const toPotionEnd = potion ? next.potion!.charges : Infinity;
-    const count = Math.min(byTime, canPay, toNextMastery, toPotionEnd);
+    const toRestEnd = rested > 0 ? next.house.rested : Infinity;
+    const count = Math.min(byTime, canPay, toNextMastery, toPotionEnd, toRestEnd);
     if (count > 0) {
-      next = complete(next, action, count, potion);
+      next = complete(next, action, count, potion, rested);
       time -= count * duration;
     }
     // Out of materials: the action ends on the completion that used the last
@@ -210,7 +238,7 @@ function work(state: GameState, ms: number, content: Content): GameState {
     if (count === canPay) {
       return { ...next, action: null };
     }
-    if (count < toNextMastery && count < toPotionEnd) {
+    if (count < toNextMastery && count < toPotionEnd && count < toRestEnd) {
       // Time ran out partway through a bar.
       return { ...next, action: { id: action.id, progressMs: time } };
     }

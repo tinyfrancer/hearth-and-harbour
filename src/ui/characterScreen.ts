@@ -218,6 +218,8 @@ export function characterView(
   state: GameState,
   content: Content,
   panel: SheetPanel,
+  /** The way to their house (S18): a card under the sheet, above the records. */
+  house: View,
   actions: SheetActions,
 ): View {
   const updates: ((state: GameState, now?: number) => void)[] = [];
@@ -301,12 +303,15 @@ export function characterView(
 
   const records = recordsEntry(state, content, actions.records);
   updates.push(records.update!);
+  if (house.update) updates.push(house.update);
   const update = (now: GameState, ms?: number): void => updates.forEach((apply) => apply(now, ms));
   update(state);
   const worn = (now: GameState): string => wornItemIds(now).join(' ');
   return {
     el: h('div', { class: 'stack' }, [
       head,
+      h('h2', { class: 'group-heading', text: 'Home' }),
+      house.el,
       h('h2', { class: 'group-heading', text: 'Records' }),
       records.el,
     ]),

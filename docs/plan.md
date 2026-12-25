@@ -70,14 +70,14 @@ Grotto tiles, pirates, crabs, Brinebeard, pirate gear on the character, effects.
 
 ## Phase 3: Home and reasons to return (Milestone C: the full loop)
 
-**S18. The house**
-Interior scene, trophy wall, armour stands, cabinet, house levels and what raises them.
+**S18. The house** (DONE, Dec 2026)
+Interior scene, trophy wall, armour stand, cabinet, comfort and what raises it, and the rested bonus from S20 (it is what comfort is for). Why, and what changed from the first plan: design.md section 9.
 
 **S19. Story, quests and onboarding**
 Opening, the tavern and its people, a short quest chain leading to the Grotto, tips for new systems, lore fragments.
 
 **S20. Daily rhythm**
-Notice-board tasks, rotating shop stock, visiting trader, rested bonus from the house.
+Notice-board tasks, rotating shop stock, visiting trader. (The rested bonus came with the house, S18.)
 
 **S21. Sound and polish**
 Harvest the synthesised audio; cues and ambience; menu feel; balance simulation pass across tier 1 and the Grotto.

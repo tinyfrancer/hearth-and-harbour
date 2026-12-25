@@ -91,16 +91,27 @@ Dungeons 2 and 3 are sketches to be designed properly in their own sessions.
 
 ## 9. The house
 
-- Your home in Gullwick. It **levels up as you progress** (total level, dungeon clears, collection milestones), gaining rooms.
-- Displays: trophy wall, armour stands, weapon racks, a collection cabinet, pets wandering about.
-- Function arrives with rooms: a kitchen (cooking bonus), a garden plot (slow idle crops), a workshop, a bed that gives a rested bonus for logging back in.
+Built (S18, Dec 2026). **[Cody asked for an update of Claude's own design; the pick and everything below is [Claude]]**
+
+**Why this next.** The game is named for the house and opens on it, and pillar 4 says everything
+earned can be shown, but its door led nowhere: finds, trophies and achievements had no home, late
+coins had two things to buy, and feathers and pearls nothing but a price. Tier 3 or sound would
+have added more to earn; the house gives what is already earned somewhere to go, for old saves on
+the first day.
+
+- Your home in Gullwick, one picture cut open: loft, hall, cellar. **It is furnished by hand, not levelled**: seventeen things to build, each once, for coins and what the skills make. (The first plan had it level by itself; choosing what to build next is the fun of a house.)
+- Displays: weapon rack, armour stand, cabinet of curiosities, a trophy from each dungeon cleared by hand, a star for each achievement. Showing a thing uses nothing up: anything in the collection log can stand there.
+- **Comfort** is the one number: what is built, shown (a rare find counts double), won and earned.
+- **Rest** is what comfort is for: hours away bank completions that pay 50% more XP, more of them the cosier the house. It is for the minutes a player is there, so a day's idling gains under 6% from the finest house and under 1% from a hearth (`tests/data/house.test.ts`).
+- Function: a kitchen, a workbench and a still each make their trades 5% quicker.
+- Still to come: pets wandering about, a garden plot (with Farming), rooms and trophies of later tiers.
 
 ## 10. Reasons to come back
 
 - The 24-hour offline cap.
 - Daily: dungeon modifier with a first-clear bonus, a fresh bounty, notice-board tasks, rotating shop stock, a visiting trader or small town event.
-- Rested bonus from the house.
-- Long chases: collection log, mastery, achievements, house levels.
+- Rested bonus from the house (built, section 9).
+- Long chases: collection log, mastery, achievements, the house's comfort.
 
 ## 11. Art
 
