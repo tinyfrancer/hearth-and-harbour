@@ -61,7 +61,7 @@ import {
   putFirstStepsAway,
 } from './hints';
 import { tierCardDue, tierOpenedCard, tierSeenKey } from './tierCard';
-import { comeHome, houseLight, type AtHome } from './houseScene';
+import { comeHome, houseLight, revealSpot, type AtHome } from './houseScene';
 import {
   HOUSE_SEEN,
   houseCard,
@@ -894,6 +894,9 @@ export function mountApp(
           build: (id) => {
             const name = furnishingDef(content, id)?.name ?? id;
             houseAct(build(state ?? game, id, content), `Done: ${name}.`);
+            // Whether it was asked for from the picture or the list, it is seen to be there.
+            const page = root.querySelector<HTMLElement>('[data-house]');
+            if (page) revealSpot(page, id);
           },
           show: (spotId, itemId) => houseAct(show(state ?? game, spotId, itemId, content)),
           dress: (id) => houseAct(dressAsWorn(state ?? game, id, content)),

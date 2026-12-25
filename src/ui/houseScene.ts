@@ -176,6 +176,47 @@ const roomy = (b: Box2): Box2 => {
   return { x, y, w, h: t };
 };
 
+/** Air left between something and the card or the screen's edge it is brought clear of. */
+const CLEAR = 12;
+
+/**
+ * How far to scroll (up is less than nothing) so that something stands clear
+ * between the screen's top and the open card's; its top wins if both cannot be.
+ */
+export function scrollToSpot(
+  top: number,
+  card: number,
+  spot: { readonly top: number; readonly bottom: number },
+): number {
+  const over = spot.top - CLEAR - top;
+  if (over < 0) return over;
+  return Math.min(over, Math.max(0, spot.bottom + CLEAR - card));
+}
+
+/** Brings something in the picture clear of the card open below it, gliding unless less motion was asked for. */
+export function revealSpot(page: HTMLElement, id: string): void {
+  const screen = page.closest<HTMLElement>('#screen');
+  const spot = page.querySelector(`[data-house-spot="${id}"]`);
+  const card = page.querySelector('[data-house-sheet]');
+  if (!screen || !spot || !card) return;
+  const box = screen.getBoundingClientRect();
+  // Not laid out (a test, or a page being left): there is nothing to measure.
+  if (box.height === 0) return;
+  const sheet = card.getBoundingClientRect();
+  const by = scrollToSpot(
+    box.top,
+    sheet.height > 0 ? sheet.top : box.bottom,
+    spot.getBoundingClientRect(),
+  );
+  if (by === 0) return;
+  const top = screen.scrollTop + by;
+  if (!still() && typeof screen.scrollTo === 'function') {
+    screen.scrollTo({ top, behavior: 'smooth' });
+  } else {
+    screen.scrollTop = top;
+  }
+}
+
 /** A room still shut up is one big thing to tap. */
 export function hotspotBox(id: string, built: ReadonlySet<string>): Box2 | null {
   if ((id === 'loft' || id === 'cellar') && !built.has(id)) {

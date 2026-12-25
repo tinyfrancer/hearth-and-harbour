@@ -2304,16 +2304,14 @@ button.card:active {
   cursor: pointer;
 }
 
-.house-spot.ghost {
-  border: var(--px) dashed rgb(240 230 208 / 45%);
-}
-
-.house-spot.ghost.ready {
-  border-color: var(--gold-bright);
-}
-
+/* A plus where something could go; its whole outline only while its card is open. */
 .house-spot[aria-pressed='true'] {
   box-shadow: inset 0 0 0 var(--px) var(--gold-bright);
+}
+
+.house-spot.ghost[aria-pressed='true'] {
+  border: var(--px) dashed var(--gold-bright);
+  box-shadow: none;
 }
 
 .house-spot:focus-visible {

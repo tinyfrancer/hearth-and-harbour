@@ -10,6 +10,7 @@ import {
   hotspotBox,
   houseLight,
   jumpHome,
+  scrollToSpot,
   stepHome,
   type AtHome,
 } from '../../src/ui/houseScene';
@@ -106,7 +107,7 @@ describe('the house page', () => {
   it('says what has to come first, and what waits on tier 2', () => {
     playing(START);
     goIn();
-    expect(q('[data-todo="bed"]').textContent).toContain('Needs this first: Open up the loft.');
+    expect(q('[data-todo="bed"]').textContent).toContain('Needs this first: The loft.');
     expect(q('[data-todo="chandelier"]').textContent).toContain('Not yet.');
   });
 
@@ -279,6 +280,14 @@ describe('the hero at home', () => {
       expect(walk({ ...half, to: goal }, 20_000, 16), id).toMatchObject({ ...goal, to: null });
     }
     expect(jumpHome(up)).toMatchObject({ room: 'loft', x: to.x, y: ROOMS2.loft.feet, to: null });
+  });
+
+  it('is scrolled to show what was tapped, clear of its card and no further', () => {
+    // A screen from 75, a card from 370: already clear, under the card, off the top, too tall for both.
+    expect(scrollToSpot(75, 370, { top: 200, bottom: 300 })).toBe(0);
+    expect(scrollToSpot(75, 370, { top: 373, bottom: 443 })).toBe(85);
+    expect(scrollToSpot(75, 370, { top: -400, bottom: -330 })).toBe(-487);
+    expect(scrollToSpot(75, 370, { top: 100, bottom: 600 })).toBe(13);
   });
 
   it('knows evening from day by the clock', () => {

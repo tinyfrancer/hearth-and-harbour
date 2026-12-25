@@ -28,7 +28,7 @@ import { bar } from './bar';
 import { button, h, setText, titled } from './dom';
 import { formatNumber, listed } from './format';
 import { gridIcon, spoken } from './grid';
-import { houseStage, type AtHome, type Hotspot, type TimeOfDay } from './houseScene';
+import { houseStage, revealSpot, type AtHome, type Hotspot, type TimeOfDay } from './houseScene';
 import { fullLook } from './look';
 import { coinsText } from './storeScreen';
 import { tierChip } from './tierMarks';
@@ -289,6 +289,8 @@ function account(state: GameState, def: FurnishingDef, content: Content): HTMLEl
 
 /** The order the picture's taps lie in, back to front: a small thing over the large one behind it. */
 const OVER: readonly string[] = ['hide_rug', 'rug', 'fireback'];
+/** Not marked in the picture until it is built: its mark would sit on the fire. The list has it. */
+const UNMARKED: readonly string[] = ['fireback'];
 
 /**
  * Your house: the picture of it, how comfortable it is, what is left to do,
@@ -316,7 +318,7 @@ export function houseView(
     !isBuilt(state, def.id) && furnishingLock(state, def, content) === null;
 
   const spots: Hotspot[] = defs
-    .filter((def) => isBuilt(state, def.id) || next(def))
+    .filter((def) => isBuilt(state, def.id) || (next(def) && !UNMARKED.includes(def.id)))
     .sort((a, b) => OVER.indexOf(a.id) - OVER.indexOf(b.id))
     .map((def) => ({
       id: def.id,
@@ -338,7 +340,10 @@ export function houseView(
     { look: fullLook(state.look), worn: wornItemIds(state) },
     spots,
     from.me,
-    (id) => open(id),
+    (id) => {
+      open(id);
+      if (openId) revealSpot(stage.el.closest<HTMLElement>('[data-house]')!, openId);
+    },
   );
   for (const def of defs.filter(next)) {
     updates.push((now) => stage.ready(def.id, buildProblem(now, def, content) === null));

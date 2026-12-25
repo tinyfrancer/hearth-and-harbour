@@ -107,7 +107,7 @@ export const HOUSE = {
   },
   loft: {
     id: 'loft',
-    name: 'Open up the loft',
+    name: 'The loft',
     description: 'New boards, a ladder, and a frank talk with the owl.',
     room: 'loft',
     coins: 20_000,
@@ -170,7 +170,7 @@ export const HOUSE = {
   },
   cellar: {
     id: 'cellar',
-    name: 'Clear the cellar',
+    name: 'The cellar',
     description: 'Somebody bricked up the door from this side. Somebody sensible, by the smell.',
     room: 'cellar',
     coins: 40_000,
