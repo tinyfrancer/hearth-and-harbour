@@ -183,16 +183,18 @@ function sandAt(x: number, y: number): Cell {
   return cell('cavesand', lim(t, 1, 4));
 }
 
-/** Wet sand: the same sand darker, water lying in its ripples, a shine along it. */
+/**
+ * Wet sand: the sea's warning, so it has an ink of its own, on its way to the
+ * water's, and the water lying in its ripples in strokes wide enough to print.
+ */
 function wetAt(x: number, y: number): Cell {
   const v = noise(x, y, 16, 7) * 0.6 + noise(x, y, 7, 8) * 0.4;
-  let t = cround(3.2 + (v - 0.5) * 1.4, x, y, 9, 0.6);
+  let t = cround(2.5 + (v - 0.5) * 1.4, x, y, 9, 0.6);
   const f = ripple(x, y);
-  if (f < 0.18 && noise(x, y, 9, 10) > 0.5)
-    return cell('shoal', f < 0.07 && hash(x, y, 11) < 0.3 ? 1 : 3);
+  if (f < 0.34 && noise(x, y, 9, 10) > 0.42)
+    return cell('shoal', f < 0.1 && hash(Math.floor(x / 5), y, 11) < 0.4 ? 0 : 1);
   if (noise(x, y * 2.5, 8, 12) > 0.72) t -= 1;
-  if (hash(x, y, 13) < 0.02) t += 1;
-  return cell('cavesand', lim(t, 2, 5));
+  return cell('wetsand', lim(t, 1, 4));
 }
 
 /** Wet rock floor: broad worn planes, a crack where two meet at a step, lit on its lower lip, a damp shine. */

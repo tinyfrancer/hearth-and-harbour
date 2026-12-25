@@ -8,7 +8,8 @@
  * those patches are drawn again.
  */
 import type { Palette } from '../art/palette';
-import type { Standing } from './draw';
+import { DETAIL, artH, artW } from '../art/town2/raster';
+import { lay, type Standing } from './draw';
 import { townMarker, townPointer, townRing, type PointerDirection } from './fromLaneB';
 import type { TimeOfDay } from './daylight';
 import type { Play } from './play';
@@ -61,41 +62,37 @@ function plainPointer(
   ink: string,
 ): void {
   const nudge = [0, 1, 2, 1][frame % 4]!;
-  // Rows of the chevron pointing right, tip at (0, 0): each row's x from the tip.
-  const cells: [number, number][] = [];
-  for (let r = -6; r <= 6; r++) for (let d = 0; d < 4; d++) cells.push([-(Math.abs(r) + d) - 1, r]);
-  const turn = ([x, y]: [number, number]): [number, number] =>
-    dir === 'right' ? [x, y] : dir === 'left' ? [-x, y] : dir === 'down' ? [y, x] : [y, -x];
-  const shift =
-    dir === 'right'
-      ? [nudge - 2, 0]
-      : dir === 'left'
-        ? [2 - nudge, 0]
-        : dir === 'down'
-          ? [0, nudge - 2]
-          : [0, 2 - nudge];
-  const draw = (colour: string, grow: number) => {
+  const turn = { right: 0, down: 0.5, left: 1, up: 1.5 }[dir as 'right'] ?? 0;
+  ctx.save();
+  ctx.translate(at.x, at.y);
+  ctx.rotate(turn * Math.PI);
+  ctx.translate(nudge - 2, 0);
+  for (const [grow, colour] of [
+    [1.2, ink],
+    [0, gold],
+  ] as const) {
     ctx.fillStyle = colour;
-    for (const c of cells) {
-      const [x, y] = turn(c);
-      ctx.fillRect(
-        at.x + x + shift[0]! - grow,
-        at.y + y + shift[1]! - grow,
-        1 + 2 * grow,
-        1 + 2 * grow,
-      );
-    }
-  };
-  draw(ink, 1);
-  draw(gold, 0);
+    ctx.beginPath();
+    ctx.moveTo(grow * 1.4, 0);
+    ctx.lineTo(-6 - grow, -7 - grow * 1.4);
+    ctx.lineTo(-10.5 - grow, -7 - grow * 1.4);
+    ctx.lineTo(-4.5 - grow, 0);
+    ctx.lineTo(-10.5 - grow, 7 + grow * 1.4);
+    ctx.lineTo(-6 - grow, 7 + grow * 1.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
-/** An ellipse's outline in whole art pixels. */
-function ellipse(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
-  const steps = Math.max(24, Math.round((rx + ry) * 2));
-  for (let i = 0; i < steps; i++) {
-    const t = (i / steps) * 2 * Math.PI;
-    ctx.fillRect(Math.round(x + Math.cos(t) * rx), Math.round(y + Math.sin(t) * ry), 1, 1);
+/** One ring of the beacon on the water: a cut line, broken in three as ripples are. */
+function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number) {
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 3; i++) {
+    const from = (i / 3) * 2 * Math.PI + 0.35;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx, ry, 0, from, from + 1.6);
+    ctx.stroke();
   }
 }
 
@@ -133,7 +130,7 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
     if (!mark) return [];
     const x = Math.round(m.at.x - mark.anchor.x);
     const y = Math.round(m.at.y - mark.anchor.y);
-    boxes.push({ x: x - 1, y: y - 1, w: mark.canvas.width + 2, h: mark.canvas.height + 2 });
+    boxes.push({ x: x - 1, y: y - 1, w: artW(mark.canvas) + 2, h: artH(mark.canvas) + 2 });
     return [{ image: mark.canvas, x, y }];
   });
   const thing = input.ring ? input.scene.things.find((t) => t.id === input.ring) : undefined;
@@ -147,8 +144,8 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
     boxes.push({
       x: ringAt.x - 1,
       y: ringAt.y - 1,
-      w: ringMark.canvas.width + 2,
-      h: ringMark.canvas.height + 2,
+      w: artW(ringMark.canvas) + 2,
+      h: artH(ringMark.canvas) + 2,
     });
   // While somewhere new is open: the beacon spreading on the water round the boat.
   const beacon = input.marks.somewhereNew && !input.marks.panelOpen;
@@ -176,8 +173,8 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
         ? {
             x: pointerAt.x - 1,
             y: pointerAt.y - 1,
-            w: pointed.canvas.width + 2,
-            h: pointed.canvas.height + 2,
+            w: artW(pointed.canvas) + 2,
+            h: artH(pointed.canvas) + 2,
           }
         : { x: pointer.at.x - 16, y: pointer.at.y - 16, w: 32, h: 32 },
     );
@@ -192,10 +189,10 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
             if (away)
               ctx.drawImage(
                 away.water,
-                MOORING.x,
-                MOORING.y + MOORING.h,
-                MOORING.w,
-                MOORING.h,
+                MOORING.x * DETAIL,
+                (MOORING.y + MOORING.h) * DETAIL,
+                MOORING.w * DETAIL,
+                MOORING.h * DETAIL,
                 MOORING.x,
                 MOORING.y,
                 MOORING.w,
@@ -206,21 +203,19 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
               for (const phase of [0, 0.5]) {
                 const t = (spread + phase) % 1;
                 ctx.globalAlpha = 1 - t;
-                ctx.fillStyle = gold;
-                ellipse(ctx, BEACON.x, BEACON.y, BEACON.rx + t * 20, BEACON.ry + t * 6);
-                ellipse(ctx, BEACON.x, BEACON.y + 1, BEACON.rx + t * 20 + 1, BEACON.ry + t * 6);
+                ctx.strokeStyle = gold;
+                ripple(ctx, BEACON.x, BEACON.y, BEACON.rx + t * 20, BEACON.ry + t * 6);
               }
               ctx.globalAlpha = 1;
             }
-            if (ringMark && ringAt) ctx.drawImage(ringMark.canvas, ringAt.x, ringAt.y);
+            if (ringMark && ringAt) lay(ctx, ringMark.canvas, ringAt.x, ringAt.y);
           }
         : undefined,
     over:
       drawn.length || pointer
         ? (ctx) => {
-            for (const d of drawn) ctx.drawImage(d.image, d.x, d.y);
-            if (pointer && pointed && pointerAt)
-              ctx.drawImage(pointed.canvas, pointerAt.x, pointerAt.y);
+            for (const d of drawn) lay(ctx, d.image, d.x, d.y);
+            if (pointer && pointed && pointerAt) lay(ctx, pointed.canvas, pointerAt.x, pointerAt.y);
             else if (pointer)
               plainPointer(ctx, pointer.at, pointer.dir, frame, gold, palette.colours.ink1);
           }

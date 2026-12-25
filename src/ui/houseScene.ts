@@ -16,6 +16,7 @@ import {
   type HouseScene,
   type RoomArtId,
 } from '../art/houseArt';
+import { artH, artW } from '../art/town2/raster';
 import {
   FIGURE2_ANCHOR_X,
   FIGURE2_SOLE_Y,
@@ -307,7 +308,6 @@ export function houseStage(
     shown = key;
     canvas.dataset.hero = `${me.room} ${x} ${y}`;
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(pictureOf(scene, time), 0, 0, canvas.width, canvas.height);
     if (lit) {
@@ -326,8 +326,8 @@ export function houseStage(
       figure,
       (x - FIGURE2_ANCHOR_X) * scale,
       (y - FIGURE2_SOLE_Y) * scale,
-      figure.width * scale,
-      figure.height * scale,
+      artW(figure) * scale,
+      artH(figure) * scale,
     );
   };
 

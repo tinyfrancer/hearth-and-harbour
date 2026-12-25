@@ -7,8 +7,6 @@
 import type { Room } from './dungeon';
 import {
   groundOnTheSpot,
-  nightRule,
-  themeOf,
   type DarkLayers,
   type DoorPaint,
   type GroundPainter,
@@ -78,9 +76,6 @@ export function groundInAWorker(): WorkerPainter {
             w: a.w,
             h: a.h,
             ...a.dark,
-            cells: a.cells,
-            palette: themeOf(job.room).palette,
-            edge: nightRule(job.room).palette(1),
           },
         );
       send();

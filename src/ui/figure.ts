@@ -5,15 +5,17 @@ import {
   IDLE2_FRAME_MS,
   characterIdle2,
 } from '../art/character2';
-import { iconScale, itemIcon, itemIconPicture } from '../art/icons';
+import { paint } from '../art/canvas';
+import { itemIconPicture } from '../art/icons';
+import { DAY } from '../art/palette';
+import { menuDetail } from '../art/town2/raster';
 import type { DrawnLook } from './look';
 
 /**
  * The hero drawn large for a menu, breathing: lane B's breath frames
- * (`characterIdle2`, one pixel per art pixel) stamped onto one canvas at a
- * whole number of device pixels per art pixel, so every art pixel is a crisp
- * square on any phone. The canvas is made once; a breath redraws it in place,
- * and only when the frame changes.
+ * (`characterIdle2`, printed with the dots this size shows) on one canvas. The
+ * canvas is made once; a breath redraws it in place, and only when the frame
+ * changes.
  */
 export interface HeroFigure {
   readonly el: HTMLCanvasElement;
@@ -63,10 +65,9 @@ export function heroFigure(look: DrawnLook, worn: readonly string[], cssScale: n
     canvas.dataset.look = `${dressed.look.skin} ${dressed.look.hair} ${dressed.look.hairColour}`;
     canvas.dataset.worn = [...dressed.worn].sort().join(' ');
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(
-      characterIdle2(dressed.look, dressed.worn, 'day', frame),
+      characterIdle2(dressed.look, dressed.worn, 'day', frame, menuDetail(scale)),
       0,
       0,
       canvas.width,
@@ -113,35 +114,26 @@ export const dollSlotSize = (dpr: number = ratio(), cssScale = DOLL_ICON_SCALE):
 /**
  * An item's icon for the doll, on a canvas of its own exactly the picture's
  * size at a whole number of device pixels per art pixel near `cssScale`
- * (at three: 9 at 3x, 6 at 2x, 8 at 2.625x): art's own icon canvas
- * (`itemIcon`) copied across pixel for pixel, smoothing off. Art pads its
- * canvas at the right and foot to a whole CSS pixel, so showing that canvas
- * itself sat the picture off the square's centre at 2.625x; this one holds
- * the picture alone, so it centres at every ratio. Null when art has not
- * drawn the item.
+ * (at three: 9 at 3x, 6 at 2x, 8 at 2.625x), printed at that size. Art's
+ * other icons are padded at the right and foot to a whole CSS pixel, which
+ * would sit the picture off the square's centre at 2.625x; this one holds the
+ * picture alone, so it centres at every ratio. Null when art has not drawn
+ * the item.
  */
 export function dollIcon(itemId: string, cssScale = DOLL_ICON_SCALE): HTMLCanvasElement | null {
-  const art = itemIcon(itemId);
   const pic = itemIconPicture(itemId);
-  if (!(art instanceof HTMLCanvasElement) || !pic) return null;
+  if (!pic) return null;
   const dpr = ratio();
   const per = deviceScale(cssScale, dpr);
-  const drawn = iconScale(dpr);
   const { w, h } = pic.grid;
   const canvas = document.createElement('canvas');
   canvas.className = 'icon pixel-art doll-icon';
   canvas.setAttribute('aria-hidden', 'true');
-  canvas.width = w * per;
-  canvas.height = h * per;
-  canvas.style.width = `${canvas.width / dpr}px`;
-  canvas.style.height = `${canvas.height / dpr}px`;
+  // Printed first, which sizes the canvas with its padding; then cut to the picture alone.
+  paint(canvas, pic, DAY, per);
+  canvas.style.width = `${(w * per) / dpr}px`;
+  canvas.style.height = `${(h * per) / dpr}px`;
   canvas.dataset.per = String(per);
   canvas.dataset.item = itemId;
-  // jsdom has no pixels; the sizes above are what it can check.
-  const ctx = typeof ImageData === 'undefined' ? null : canvas.getContext('2d');
-  if (ctx) {
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(art, 0, 0, w * drawn, h * drawn, 0, 0, canvas.width, canvas.height);
-  }
   return canvas;
 }

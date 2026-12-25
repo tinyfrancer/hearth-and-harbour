@@ -39,8 +39,11 @@ import {
   type Light2,
 } from '../art/dungeonArt2';
 import { STRIKE2_FRAMES, STRIKE2_HIT_FRAME, WALK2_STRIDE, type Facing2 } from '../art/character2';
-import { addGlow, type Glow } from '../art/raster';
-import type { Mat } from '../art/town2/ramps';
+import { type Glow } from '../art/raster';
+import { GLOW_RGB } from '../art/palette';
+import { lightAlone } from '../art/print/light';
+import { DETAIL, artH, artW } from '../art/town2/raster';
+import { DAY2, type Mat } from '../art/town2/ramps';
 import {
   EFFECT_MS,
   SAY_MS,
@@ -48,7 +51,6 @@ import {
   alive,
   held,
   inReach,
-  laneDistance,
   mapOf,
   roomLocked,
   tideOf,
@@ -58,7 +60,8 @@ import {
   type Telegraph,
 } from './battle';
 import { shownApart, type Figure } from './apart';
-import { overlaps, type Placed, type Standing } from './draw';
+import { lay, overlaps, type Placed, type Standing } from './draw';
+import { disc, lanePath, oval, ring, slab, strokes, taper, wedgePath } from './inkShapes';
 import { placeOf, type Door, type Dungeon, type Room, type Run } from './dungeon';
 import { DUNGEON, far } from './dungeonMetrics';
 import { breathFrame, type Pose2 } from './figures2';
@@ -148,11 +151,14 @@ export const CREATURE_STRIDE = 6;
 export const STRIKE2_FRAME_MS = 100;
 export const STRIKE2_HOLD_MS = 150;
 
-const FONT = "'HH Digits', 'Pixelify Sans', ui-monospace, monospace";
-const WORDS = "'Pixelify Sans', ui-monospace, monospace";
+const WORDS = "'Alegreya Sans', system-ui, sans-serif";
 
-/** A colour of the cave's dusk, by the town's materials. */
-const tone = (m: Mat, step: number): string => CAVE_DUSK.colours[m][step]!;
+/**
+ * A fight's marks, bars and words are printed last, over the dark, so they are
+ * in the day's full inks whatever the hour: what is about to hurt is the
+ * brightest thing in the room.
+ */
+const tone = (m: Mat, step: number): string => DAY2.colours[m][step]!;
 export const FIGHT_COLOURS = {
   ink: tone('shade', 2),
   shade: tone('shade', 0),
@@ -655,210 +661,100 @@ function carriesLight(monster: string, shown: FoeShown): boolean {
   return !!pic && pic.picture.glows.length > 0;
 }
 
-/* ----- Drawing in whole art pixels ----- */
-
-/** A filled circle in whole pixels, row by row. */
-function disc(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number): void {
-  if (r < 0.5) return;
-  const x0 = Math.round(cx);
-  const y0 = Math.round(cy);
-  const R = Math.floor(r);
-  for (let dy = -R; dy <= R; dy++) {
-    const half = Math.floor(Math.sqrt(r * r - dy * dy));
-    ctx.fillRect(x0 - half, y0 + dy, 2 * half + 1, 1);
-  }
-}
-
-/** A circle's edge, `thick` pixels wide, in whole pixels. */
-function ring(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, thick = 1): void {
-  const x0 = Math.round(cx);
-  const y0 = Math.round(cy);
-  const R = Math.floor(r);
-  const inner = r - thick;
-  for (let dy = -R; dy <= R; dy++) {
-    const half = Math.floor(Math.sqrt(r * r - dy * dy));
-    const inHalf = Math.abs(dy) < inner ? Math.floor(Math.sqrt(inner * inner - dy * dy)) : -1;
-    if (inHalf < 0) {
-      ctx.fillRect(x0 - half, y0 + dy, 2 * half + 1, 1);
-    } else {
-      ctx.fillRect(x0 - half, y0 + dy, half - inHalf, 1);
-      ctx.fillRect(x0 + inHalf + 1, y0 + dy, half - inHalf, 1);
-    }
-  }
-}
-
-/** Each oval's edge as runs along its rows, worked out once per size. */
-const ovals = new Map<string, readonly [number, number, number][]>();
-
-/** A flat ellipse's edge, for the marks at someone's feet: a few runs of pixels a row. */
-function oval(ctx: CanvasRenderingContext2D, cx: number, cy: number, rx: number, ry: number): void {
-  const key = `${rx} ${ry}`;
-  let runs = ovals.get(key);
-  if (!runs) {
-    const rows = new Map<number, Set<number>>();
-    for (let a = 0; a < 96; a++) {
-      const t = (a / 96) * Math.PI * 2;
-      const y = Math.round(Math.sin(t) * ry);
-      const row = rows.get(y) ?? new Set<number>();
-      row.add(Math.round(Math.cos(t) * rx));
-      rows.set(y, row);
-    }
-    const made: [number, number, number][] = [];
-    for (const [dy, xs] of rows) {
-      const sorted = [...xs].sort((a, b) => a - b);
-      let from = sorted[0]!;
-      let to = from;
-      for (const x of sorted.slice(1)) {
-        if (x === to + 1) to = x;
-        else {
-          made.push([dy, from, to - from + 1]);
-          from = to = x;
-        }
-      }
-      made.push([dy, from, to - from + 1]);
-    }
-    runs = made;
-    ovals.set(key, runs);
-  }
-  const x0 = Math.round(cx);
-  const y0 = Math.round(cy);
-  for (const [dy, from, length] of runs) ctx.fillRect(x0 + from, y0 + dy, length, 1);
-}
-
-/** A wedge's rows: for each, where a run of its pixels starts and how long it is. */
-export type Spans = readonly (readonly [dy: number, from: number, length: number])[];
-
-/** Wedges worked out already, by their shape: a swing draws the same few every frame. */
-const spansMade = new Map<string, Spans>();
-const SPANS_KEPT = 96;
-
-/** Each pixel's distance and angle from a disc's middle, by its whole radius: worked out once a size. */
-const discTables = new Map<number, { dist: Float64Array; angle: Float64Array }>();
-function discTable(R: number): { dist: Float64Array; angle: Float64Array } {
-  let t = discTables.get(R);
-  if (!t) {
-    const n = 2 * R + 1;
-    t = { dist: new Float64Array(n * n), angle: new Float64Array(n * n) };
-    for (let dy = -R; dy <= R; dy++)
-      for (let dx = -R; dx <= R; dx++) {
-        t.dist[(dy + R) * n + dx + R] = Math.hypot(dx, dy);
-        t.angle[(dy + R) * n + dx + R] = Math.atan2(dy, dx);
-      }
-    discTables.set(R, t);
-  }
-  return t;
-}
-
-function wedgeSpans(r: number, facing: number, half: number, inner: number): Spans {
-  const key = `${r} ${facing.toFixed(4)} ${half.toFixed(4)} ${inner}`;
-  let spans = spansMade.get(key);
-  if (spans) return spans;
-  const out: [number, number, number][] = [];
-  const R = Math.ceil(r);
-  const n = 2 * R + 1;
-  const table = discTable(R);
-  const TURN = 2 * Math.PI;
-  for (let dy = -R; dy <= R; dy++) {
-    // Where the current stretch of the row began; null between stretches.
-    let run: number | null = null;
-    for (let dx = -R; dx <= R + 1; dx++) {
-      const at = (dy + R) * n + dx + R;
-      const d = dx <= R ? table.dist[at]! : Infinity;
-      // The angle off its facing, folded into a half turn either way (as `inWedge` has it), from
-      // the pixel's own angle worked out once a size.
-      let turn = d <= r && d >= inner ? table.angle[at]! - facing : 0;
-      turn -= TURN * Math.round(turn / TURN);
-      const inside = d <= r && d >= inner && Math.abs(turn) <= half + 1e-12;
-      if (inside && run === null) run = dx;
-      if (!inside && run !== null) {
-        out.push([dy, run, dx - run]);
-        run = null;
-      }
-    }
-  }
-  spans = out;
-  if (spansMade.size >= SPANS_KEPT) spansMade.delete(spansMade.keys().next().value!);
-  spansMade.set(key, spans);
-  return spans;
-}
-
-/** A filled wedge of a disc, row by row: the pixels within `r` and the angle. */
-function wedge(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  facing: number,
-  half: number,
-  inner = 0,
-): void {
-  const x0 = Math.round(cx);
-  const y0 = Math.round(cy);
-  for (const [dy, from, length] of wedgeSpans(r, facing, half, inner))
-    ctx.fillRect(x0 + from, y0 + dy, length, 1);
-}
+/* ----- Marks on the ground ----- */
 
 /** How far through its warning a heavy attack is, 0 to 1. */
 export function telegraphProgress(t: Telegraph, clock: number): number {
   return Math.min(1, Math.max(0, (clock - t.from) / (t.lands - t.from)));
 }
 
+/** How a mark is inked: its faint ground, its strokes, and its bright edge. */
+interface MarkInks {
+  readonly ground: string;
+  readonly strokes: string;
+  readonly edge: string;
+  readonly late: string;
+}
+const RED: MarkInks = { ground: C.redDark, strokes: C.red, edge: C.fire2, late: C.fire1 };
+const SPORES: MarkInks = {
+  ground: C.spore3,
+  strokes: C.spore2,
+  edge: C.spore1,
+  late: C.foam,
+};
+
+/** Whether a mark is in its last moments, and flickers. */
+const flickers = (t: Telegraph, clock: number): boolean =>
+  t.lands - clock <= 300 && Math.floor(clock / 75) % 2 === 0;
+
 /**
- * A circle's mark (a slam, a keg): the whole circle faintly, its edge solid
- * from the start so where it will land is never in doubt, and a fill growing
- * from the middle that reaches the edge as it lands. The edge flickers at the end.
+ * A circle's mark (a slam, a keg, a puff's cloud in the spores' greens): the
+ * whole circle faintly, its edge solid from the start so where it will land is
+ * never in doubt, and strokes growing out from the middle that reach the edge
+ * as it lands. The edge flickers at the end.
  */
-function drawCircle(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
+function drawCircle(
+  ctx: CanvasRenderingContext2D,
+  t: Telegraph,
+  clock: number,
+  inks: MarkInks,
+): void {
   const k = telegraphProgress(t, clock);
-  ctx.globalAlpha = 0.22;
-  ctx.fillStyle = C.redDark;
-  disc(ctx, t.at.x, t.at.y, t.radius);
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = C.red;
-  disc(ctx, t.at.x, t.at.y, t.radius * k);
+  const { x, y } = t.at;
+  const r = t.radius;
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = inks.ground;
+  disc(ctx, x, y, r);
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, Math.max(0.1, r * k), 0, 2 * Math.PI);
+  ctx.clip();
+  ctx.globalAlpha = 0.3;
+  ctx.fillStyle = inks.strokes;
+  ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+  ctx.globalAlpha = 0.95;
+  strokes(ctx, { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, 6, 2.6);
+  ctx.restore();
   ctx.globalAlpha = 1;
-  const late = t.lands - clock <= 300;
-  ctx.fillStyle = late && Math.floor(clock / 75) % 2 === 0 ? C.fire1 : C.fire2;
-  ring(ctx, t.at.x, t.at.y, t.radius, 2);
   ctx.fillStyle = C.ink;
-  ring(ctx, t.at.x, t.at.y, t.radius + 1, 1);
+  ring(ctx, x, y, r + 1.2, 3.8);
+  ctx.fillStyle = flickers(t, clock) ? inks.late : inks.edge;
+  ring(ctx, x, y, r, 2);
 }
 
 /**
- * A cannon volley's line: a strip straight down the room, hatched in fire
- * with solid edges, the hatching marching down it, and the shots' shadows
+ * A cannon volley's line: a strip straight down the room, struck across in
+ * fire with solid edges, the strokes marching down it, and the shots' shadows
  * growing along it as they come.
  */
 function drawLine(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
   const k = telegraphProgress(t, clock);
-  const x = Math.round(t.at.x - t.radius);
-  const w = Math.round(2 * t.radius);
-  const top = Math.round(t.at.y);
-  const bottom = Math.round(t.bottom ?? t.at.y);
-  ctx.globalAlpha = 0.25;
+  const x = t.at.x - t.radius;
+  const w = 2 * t.radius;
+  const top = t.at.y;
+  const h = (t.bottom ?? t.at.y) - top;
+  ctx.globalAlpha = 0.3;
   ctx.fillStyle = C.fire3;
-  ctx.fillRect(x, top, w, bottom - top);
-  ctx.globalAlpha = 0.55;
+  ctx.fillRect(x, top, w, h);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, top, w, h);
+  ctx.clip();
+  ctx.globalAlpha = 0.75;
   ctx.fillStyle = C.fire2;
-  const shift = Math.floor(clock / 60) % 12;
-  for (let y = top - 12 + shift; y < bottom; y += 12) {
-    for (let i = 0; i < w; i++) {
-      const yy = y + i;
-      if (yy >= top && yy < bottom) ctx.fillRect(x + i, yy, 1, 4);
-    }
-  }
+  strokes(ctx, { x, y: top, w, h }, 12, 4, clock / 60);
+  ctx.restore();
   ctx.globalAlpha = 1;
-  const late = t.lands - clock <= 300;
-  ctx.fillStyle = late && Math.floor(clock / 75) % 2 === 0 ? C.fire1 : C.fire2;
-  ctx.fillRect(x - 1, top, 2, bottom - top);
-  ctx.fillRect(x + w - 1, top, 2, bottom - top);
   ctx.fillStyle = C.ink;
-  ctx.fillRect(x - 2, top, 1, bottom - top);
-  ctx.fillRect(x + w + 1, top, 1, bottom - top);
+  ctx.fillRect(x - 2.2, top, 4, h);
+  ctx.fillRect(x + w - 1.8, top, 4, h);
+  ctx.fillStyle = flickers(t, clock) ? C.fire1 : C.fire2;
+  ctx.fillRect(x - 1, top, 2, h);
+  ctx.fillRect(x + w - 1, top, 2, h);
   // The shots' shadows, growing along the line as they come down.
-  ctx.globalAlpha = 0.5;
+  ctx.globalAlpha = 0.6;
   ctx.fillStyle = C.ink;
-  for (let y = top + 36; y < bottom - 12; y += 72) disc(ctx, t.at.x, y, 1 + k * (t.radius - 4));
+  for (let y = top + 36; y < top + h - 12; y += 72) disc(ctx, t.at.x, y, 1 + k * (t.radius - 4));
   ctx.globalAlpha = 1;
 }
 
@@ -868,177 +764,40 @@ function drawLine(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): v
  * reads apart from a red circle and from a fiery line.
  */
 function drawArc(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
-  // The swing's progress in sixteenths, so its wedges are the same few each swing.
-  const k = Math.round(telegraphProgress(t, clock) * 16) / 16;
+  const k = telegraphProgress(t, clock);
   const facing = t.facing ?? 0;
   const half = (t.spread ?? Math.PI) / 2;
-  ctx.globalAlpha = 0.28;
-  ctx.fillStyle = C.metal1;
-  wedge(ctx, t.at.x, t.at.y, t.radius, facing, half);
-  // The swing coming round, from one edge of the wedge towards the other.
-  const from = facing - half;
-  const sweep = 2 * half * k;
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = C.white;
-  wedge(ctx, t.at.x, t.at.y, t.radius, from + sweep / 2, sweep / 2);
-  ctx.globalAlpha = 1;
-  const late = t.lands - clock <= 300;
-  ctx.fillStyle = late && Math.floor(clock / 75) % 2 === 0 ? C.white : C.metal2;
-  wedge(ctx, t.at.x, t.at.y, t.radius, facing, half, t.radius - 2);
-  ctx.fillStyle = C.ink;
-  wedge(ctx, t.at.x, t.at.y, t.radius + 1, facing, half, t.radius);
-  // The wedge's two straight edges.
-  ctx.fillStyle = C.metal2;
-  for (const a of [facing - half, facing + half]) {
-    for (let r = 6; r < t.radius; r += 1)
-      ctx.fillRect(
-        Math.round(t.at.x + Math.cos(a) * r),
-        Math.round(t.at.y + Math.sin(a) * r),
-        1,
-        1,
-      );
-  }
-}
-
-/**
- * A puff's cloud coming (a circle that leaves spores): drawn as a slam's is,
- * in the spores' greens, so what lands there and what it leaves read apart
- * from a red slam at a glance.
- */
-function drawSporeCircle(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
-  const k = telegraphProgress(t, clock);
-  ctx.globalAlpha = 0.24;
-  ctx.fillStyle = C.spore3;
-  disc(ctx, t.at.x, t.at.y, t.radius);
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = C.spore2;
-  disc(ctx, t.at.x, t.at.y, t.radius * k);
-  ctx.globalAlpha = 1;
-  const late = t.lands - clock <= 300;
-  ctx.fillStyle = late && Math.floor(clock / 75) % 2 === 0 ? C.spore1 : C.spore2;
-  ring(ctx, t.at.x, t.at.y, t.radius, 2);
-  ctx.fillStyle = C.ink;
-  ring(ctx, t.at.x, t.at.y, t.radius + 1, 1);
-}
-
-/** How many lanes' shapes are kept: a room has a hound or two, each charging a few times. */
-const LANES_KEPT = 24;
-/** Each lane's rows, worked out once while it is marked: a charge's ground is the same all along it. */
-const laneRows = new Map<string, Spans>();
-
-/** A lane's pixels as rows of runs, inside its edge (`radius` either side of its middle line). */
-/** A lane's shape as text: what its pixels depend on (a battle's tick makes its marks anew). */
-const laneKey = (t: Telegraph): string =>
-  `${t.at.x},${t.at.y},${t.to?.x ?? t.at.x},${t.to?.y ?? t.at.y},${t.radius}`;
-
-function laneSpans(t: Telegraph): Spans {
-  let spans = laneRows.get(laneKey(t));
-  if (spans) return spans;
-  const to = t.to ?? t.at;
+  const { x, y } = t.at;
   const r = t.radius;
-  const x0 = Math.floor(Math.min(t.at.x, to.x) - r - 1);
-  const x1 = Math.ceil(Math.max(t.at.x, to.x) + r + 1);
-  const y0 = Math.floor(Math.min(t.at.y, to.y) - r - 1);
-  const y1 = Math.ceil(Math.max(t.at.y, to.y) + r + 1);
-  const out: [number, number, number][] = [];
-  for (let y = y0; y <= y1; y++) {
-    let run: number | null = null;
-    for (let x = x0; x <= x1 + 1; x++) {
-      const inside = x <= x1 && laneDistance(t, { x: x + 0.5, y: y + 0.5 }) <= r;
-      if (inside && run === null) run = x;
-      if (!inside && run !== null) {
-        out.push([y, run, x - run]);
-        run = null;
-      }
-    }
-  }
-  spans = out;
-  if (laneRows.size >= LANES_KEPT) laneRows.delete(laneRows.keys().next().value!);
-  laneRows.set(laneKey(t), spans);
-  return spans;
-}
-
-/** Each lane's edge pixels, all round (long sides as well as ends), worked out once. */
-const laneEdges = new Map<string, readonly (readonly [x: number, y: number])[]>();
-
-function laneEdge(t: Telegraph): readonly (readonly [x: number, y: number])[] {
-  let edge = laneEdges.get(laneKey(t));
-  if (edge) return edge;
-  // Its pixels marked on a grid over its box, a pixel's border round it: an edge pixel is one
-  // with a side not in the lane (a grid, not a set of names: a new lane is drawn in its frame).
-  const spans = laneSpans(t);
-  let x0 = Infinity;
-  let y0 = Infinity;
-  let x1 = -Infinity;
-  let y1 = -Infinity;
-  for (const [y, x, n] of spans) {
-    x0 = Math.min(x0, x);
-    x1 = Math.max(x1, x + n - 1);
-    y0 = Math.min(y0, y);
-    y1 = Math.max(y1, y);
-  }
-  const w = x1 - x0 + 3;
-  const inside = new Uint8Array(Math.max(0, w * (y1 - y0 + 3)));
-  const at = (x: number, y: number): number => (y - y0 + 1) * w + (x - x0 + 1);
-  for (const [y, x, n] of spans) inside.fill(1, at(x, y), at(x, y) + n);
-  const out: [number, number][] = [];
-  for (const [y, x, n] of spans)
-    for (let i = 0; i < n; i++) {
-      const px = x + i;
-      const k = at(px, y);
-      if (!inside[k - 1] || !inside[k + 1] || !inside[k - w] || !inside[k + w]) out.push([px, y]);
-    }
-  edge = out;
-  if (laneEdges.size >= LANES_KEPT) laneEdges.delete(laneEdges.keys().next().value!);
-  laneEdges.set(laneKey(t), edge);
-  return edge;
-}
-
-/** A lane's edge as runs along its rows (`laneEdge`'s pixels, joined), worked out once: two fills a run. */
-const laneEdgeRows = new Map<string, Spans>();
-function laneEdgeRuns(t: Telegraph): Spans {
-  let runs = laneEdgeRows.get(laneKey(t));
-  if (runs) return runs;
-  const sorted = [...laneEdge(t)].sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-  const out: [number, number, number][] = [];
-  for (const [x, y] of sorted) {
-    const last = out.at(-1);
-    if (last && last[0] === y && last[1] + last[2] === x) last[2] += 1;
-    else out.push([y, x, 1]);
-  }
-  runs = out;
-  if (laneEdgeRows.size >= LANES_KEPT) laneEdgeRows.delete(laneEdgeRows.keys().next().value!);
-  laneEdgeRows.set(laneKey(t), runs);
-  return runs;
-}
-
-/**
- * The part of a lane filled as its charge comes (`k` of the way, 0 to 1,
- * from the charger's end): every pixel of it whose middle is no further
- * along than `k`, as runs along its rows. How far along a pixel is grows
- * steadily along its row, so what is filled of a row is one stretch from
- * the end nearer the charger, found by sum: one fill a row.
- */
-export function laneFill(t: Telegraph, k: number): Spans {
-  const to = t.to ?? t.at;
-  const dx = to.x - t.at.x;
-  const dy = to.y - t.at.y;
-  const per = Math.hypot(dx, dy) ** 2 || 1;
-  const step = dx / per;
-  const out: [number, number, number][] = [];
-  for (const [y, x, n] of laneSpans(t)) {
-    const first = ((x + 0.5 - t.at.x) * dx + (y + 0.5 - t.at.y) * dy) / per;
-    if (step === 0) {
-      if (first <= k) out.push([y, x, n]);
-    } else if (step > 0) {
-      const m = Math.max(0, Math.min(n, Math.floor((k - first) / step + 1e-9) + 1));
-      if (m > 0) out.push([y, x, m]);
-    } else {
-      const from = Math.max(0, Math.min(n, Math.ceil((k - first) / step - 1e-9)));
-      if (from < n) out.push([y, x + from, n - from]);
-    }
-  }
-  return out;
+  const wedge = (R: number, dir: number, h: number, inner = 0): void => {
+    wedgePath(ctx, x, y, R, dir, h, inner);
+    ctx.fill();
+  };
+  ctx.globalAlpha = 0.34;
+  ctx.fillStyle = C.metal1;
+  wedge(r, facing, half);
+  // The swing coming round, from one edge of the wedge towards the other.
+  const sweep = 2 * half * k;
+  ctx.save();
+  wedgePath(ctx, x, y, r, facing - half + sweep / 2, Math.max(0.01, sweep / 2));
+  ctx.clip();
+  ctx.globalAlpha = 0.85;
+  ctx.fillStyle = C.white;
+  strokes(ctx, { x: x - r, y: y - r, w: 2 * r, h: 2 * r }, 6, 2.6);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = C.ink;
+  wedge(r + 1.2, facing, half, r - 3);
+  ctx.fillStyle = flickers(t, clock) ? C.white : C.metal2;
+  wedge(r, facing, half, r - 2);
+  // The wedge's two straight edges.
+  for (const a of [facing - half, facing + half])
+    taper(
+      ctx,
+      { x: x + Math.cos(a) * r, y: y + Math.sin(a) * r },
+      { x: x + Math.cos(a) * 6, y: y + Math.sin(a) * 6 },
+      2.4,
+    );
 }
 
 /**
@@ -1049,50 +808,67 @@ export function laneFill(t: Telegraph, k: number): Spans {
 function drawLane(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
   const k = telegraphProgress(t, clock);
   const to = t.to ?? t.at;
-  const spans = laneSpans(t);
-  ctx.globalAlpha = 0.35;
-  ctx.fillStyle = C.red;
-  for (const [y, x, n] of spans) ctx.fillRect(x, y, n, 1);
-  // Filling from the charger toward the far end as the charge comes.
+  const r = t.radius;
   const dx = to.x - t.at.x;
   const dy = to.y - t.at.y;
   const length = Math.hypot(dx, dy) || 1;
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = C.red;
-  for (const [y, x, n] of laneFill(t, k)) ctx.fillRect(x, y, n, 1);
-  ctx.globalAlpha = 1;
-  // The edge, all the way round: dark under, bright on top, so it reads on any floor.
-  const late = t.lands - clock <= 300;
-  const edge = laneEdgeRuns(t);
-  ctx.fillStyle = C.ink;
-  for (const [y, x, n] of edge) ctx.fillRect(x, y + 1, n, 1);
-  ctx.fillStyle = late && Math.floor(clock / 75) % 2 === 0 ? C.fire1 : C.fire2;
-  for (const [y, x, n] of edge) ctx.fillRect(x, y, n, 1);
-  // Chevrons along the middle, marching the way it will run.
   const ux = dx / length;
   const uy = dy / length;
+  const box = {
+    x: Math.min(t.at.x, to.x) - r,
+    y: Math.min(t.at.y, to.y) - r,
+    w: Math.abs(dx) + 2 * r,
+    h: Math.abs(dy) + 2 * r,
+  };
+  ctx.fillStyle = C.ink;
+  lanePath(ctx, t.at, to, r + 1.2);
+  ctx.globalAlpha = 0.25;
+  ctx.fill();
+  ctx.globalAlpha = 0.4;
+  ctx.fillStyle = C.red;
+  lanePath(ctx, t.at, to, r);
+  ctx.fill();
+  // Struck across from the charger toward the far end as the charge comes.
+  ctx.save();
+  lanePath(ctx, t.at, { x: t.at.x + dx * k, y: t.at.y + dy * k }, r);
+  ctx.clip();
+  ctx.globalAlpha = 0.95;
+  strokes(ctx, box, 6, 2.6);
+  ctx.restore();
+  ctx.globalAlpha = 1;
+  // The edge, all the way round: dark under, bright on top, so it reads on any floor.
+  lanePath(ctx, t.at, to, r);
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 3.4;
+  ctx.stroke();
+  ctx.strokeStyle = flickers(t, clock) ? C.fire1 : C.fire2;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  // Chevrons along the middle, marching the way it will run.
   const shift = (clock / 12) % 24;
   ctx.fillStyle = C.fire1;
   for (let s = 12 + shift; s < length - 8; s += 24) {
-    const cx = t.at.x + ux * s;
-    const cy = t.at.y + uy * s;
-    for (let j = -4; j <= 4; j++) {
-      const back = 4 - Math.abs(j);
-      ctx.fillRect(Math.round(cx - ux * back - uy * j), Math.round(cy - uy * back + ux * j), 2, 2);
-    }
+    const at = (along: number, across: number): [number, number] => [
+      t.at.x + ux * (s + along) - uy * across,
+      t.at.y + uy * (s + along) + ux * across,
+    ];
+    ctx.beginPath();
+    ctx.moveTo(...at(3, 0));
+    ctx.lineTo(...at(-2, -5));
+    ctx.lineTo(...at(-5, -5));
+    ctx.lineTo(...at(0, 0));
+    ctx.lineTo(...at(-5, 5));
+    ctx.lineTo(...at(-2, 5));
+    ctx.closePath();
+    ctx.fill();
   }
-  // Where it stops: a bar across the far end.
-  ctx.fillStyle = C.ink;
-  for (let j = -t.radius; j <= t.radius; j++)
-    ctx.fillRect(Math.round(to.x + ux * 2 - uy * j), Math.round(to.y + uy * 2 + ux * j), 2, 2);
 }
 
 function drawMark(ctx: CanvasRenderingContext2D, t: Telegraph, clock: number): void {
   if (t.shape === 'line') drawLine(ctx, t, clock);
   else if (t.shape === 'arc') drawArc(ctx, t, clock);
   else if (t.shape === 'lane') drawLane(ctx, t, clock);
-  else if (t.spores) drawSporeCircle(ctx, t, clock);
-  else drawCircle(ctx, t, clock);
+  else drawCircle(ctx, t, clock, t.spores ? SPORES : RED);
 }
 
 /**
@@ -1153,10 +929,10 @@ function drawCloudArt(
   const left = Math.max(0, c.until - clock);
   const fade = Math.min(1, left / 600);
   ctx.globalAlpha = (c.burning ? 0.6 : 1) * fade;
-  ctx.drawImage(art.image, Math.round(c.at.x - art.anchor.x), Math.round(c.at.y - art.anchor.y));
+  lay(ctx, art.image, Math.round(c.at.x - art.anchor.x), Math.round(c.at.y - art.anchor.y));
   ctx.globalAlpha = 0.85 * fade;
   ctx.fillStyle = c.burning ? C.fire2 : C.spore1;
-  ring(ctx, c.at.x, c.at.y, c.radius, 1);
+  ring(ctx, c.at.x, c.at.y, c.radius, 1.6);
   ctx.globalAlpha = 1;
 }
 
@@ -1173,7 +949,7 @@ function drawCloud(ctx: CanvasRenderingContext2D, c: Cloud, clock: number): void
   disc(ctx, c.at.x, c.at.y, c.radius);
   ctx.globalAlpha = 0.85 * fade;
   ctx.fillStyle = c.burning ? C.fire2 : C.spore1;
-  ring(ctx, c.at.x, c.at.y, c.radius, 1);
+  ring(ctx, c.at.x, c.at.y, c.radius, 1.6);
   // Specks drifting up and round in it, the same few each time.
   ctx.fillStyle = c.burning ? C.flame : C.spore1;
   for (let i = 0; i < 14; i++) {
@@ -1181,7 +957,7 @@ function drawCloud(ctx: CanvasRenderingContext2D, c: Cloud, clock: number): void
     const r = c.radius * (0.25 + ((i * 0.37) % 0.7));
     const x = c.at.x + Math.cos(a) * r;
     const y = c.at.y + Math.sin(a) * r * 0.8 - ((clock / 40 + i * 7) % 10);
-    ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+    disc(ctx, x, y, 0.8);
   }
   ctx.globalAlpha = 1;
 }
@@ -1204,47 +980,43 @@ export const FLARE_MS = 900;
  */
 function drawFlare(ctx: CanvasRenderingContext2D, at: Point, age: number): void {
   const t = Math.min(1, Math.max(0, age / FLARE_MS));
-  const x0 = Math.round(at.x);
-  const y0 = Math.round(at.y);
   // The flash: a disc of white then gold, shrinking.
   ctx.globalAlpha = 1 - t;
   ctx.fillStyle = t < 0.3 ? C.white : C.gold;
-  disc(ctx, x0, y0, 7 * (1 - t) + 2);
+  disc(ctx, at.x, at.y, 7 * (1 - t) + 2);
   // Eight rays, out from the flame.
   const reach = 8 + 22 * t;
   for (let i = 0; i < 8; i++) {
     const a = (i * Math.PI) / 4 + Math.PI / 8;
-    for (let r = 4 + 14 * t; r < reach; r += 1)
-      ctx.fillRect(Math.round(x0 + Math.cos(a) * r), Math.round(y0 + Math.sin(a) * r * 0.8), 2, 2);
+    const on = (r: number): Point => ({
+      x: at.x + Math.cos(a) * r,
+      y: at.y + Math.sin(a) * r * 0.8,
+    });
+    taper(ctx, on(4 + 14 * t), on(reach + 3), 3);
   }
   ctx.globalAlpha = 1;
 }
 
 /** A boss under the ground: a mound of earth heaving where it is, a few clods flying off it. */
 function drawMound(ctx: CanvasRenderingContext2D, at: Point, clock: number): void {
-  const heave = Math.floor(clock / 140) % 3;
-  const x = Math.round(at.x);
-  const y = Math.round(at.y);
+  const heave = 7 + (Math.floor(clock / 140) % 3);
+  const { x, y } = at;
+  const hump = (cx: number, rx: number, ry: number): void => {
+    ctx.beginPath();
+    ctx.ellipse(cx, y - 2, rx, ry, 0, Math.PI, 2 * Math.PI);
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.fillStyle = C.ink;
   oval(ctx, x, y - 2, 17, 6);
+  hump(x, 17.4, heave + 1.4);
   ctx.fillStyle = C.dirt2;
-  for (let dy = 0; dy < 7 + heave; dy++) {
-    const half = Math.round(16 * Math.sqrt(1 - (dy / (8 + heave)) ** 2));
-    ctx.fillRect(x - half, y - 2 - dy, 2 * half + 1, 1);
-  }
+  hump(x, 16, heave);
   ctx.fillStyle = C.dirt1;
-  for (let dy = 3; dy < 7 + heave; dy++) {
-    const half = Math.round(9 * Math.sqrt(1 - (dy / (8 + heave)) ** 2));
-    ctx.fillRect(x - half - 3, y - 2 - dy, 2 * half, 1);
-  }
+  hump(x - 4, 9, heave - 2);
   for (let i = 0; i < 3; i++) {
     const t = (((clock / 500 + i / 3) % 1) + 1) % 1;
-    ctx.fillRect(
-      Math.round(x + (i - 1) * 9 * t),
-      Math.round(y - 10 - Math.sin(Math.PI * t) * 12),
-      2,
-      2,
-    );
+    disc(ctx, x + (i - 1) * 9 * t, y - 10 - Math.sin(Math.PI * t) * 12, 1.3);
   }
 }
 
@@ -1275,14 +1047,15 @@ function drawLanded(
   ctx.globalAlpha = 0.7 * fade;
   if (t.shape === 'line') {
     ctx.fillStyle = C.fire1;
-    const top = Math.round(t.at.y);
-    const bottom = Math.round(t.bottom ?? t.at.y);
-    ctx.fillRect(Math.round(t.at.x - t.radius), top, Math.round(2 * t.radius), bottom - top);
+    const top = t.at.y;
+    const bottom = t.bottom ?? t.at.y;
+    ctx.fillRect(t.at.x - t.radius, top, 2 * t.radius, bottom - top);
     ctx.fillStyle = C.foam;
     for (let y = top + 36; y < bottom - 12; y += 72) disc(ctx, t.at.x, y, t.radius + 3);
   } else if (t.shape === 'arc') {
     ctx.fillStyle = C.white;
-    wedge(ctx, t.at.x, t.at.y, t.radius, t.facing ?? 0, (t.spread ?? Math.PI) / 2);
+    wedgePath(ctx, t.at.x, t.at.y, t.radius, t.facing ?? 0, (t.spread ?? Math.PI) / 2);
+    ctx.fill();
   } else {
     ctx.fillStyle = C.fire1;
     disc(ctx, e.at.x, e.at.y, e.radius);
@@ -1304,9 +1077,9 @@ function label(
   size: number,
   colour: string,
   k: number,
-  font = FONT,
+  font = WORDS,
 ): void {
-  ctx.font = `${size * k}px ${font}`;
+  ctx.font = `800 ${size * k}px ${font}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.lineJoin = 'round';
@@ -1329,7 +1102,7 @@ function speech(
   minTop = -Infinity,
   feet = y,
 ): void {
-  ctx.font = `${13 * k}px ${WORDS}`;
+  ctx.font = `700 ${14 * k}px ${WORDS}`;
   const pad = 6 * k;
   const w = Math.ceil(ctx.measureText(text).width) + 2 * pad;
   const h = 18 * k;
@@ -1339,12 +1112,22 @@ function speech(
   const top = under ? feet + 6 * k : above;
   // The tail points at the speaker: down from a bubble over its head, up from one under its feet.
   const tail = under ? top - 5 * k : top + h;
+  const point = (grow: number): void => {
+    const from = under ? top + 2 * k : top + h - 2 * k;
+    const tip = under ? tail - grow : tail + 5 * k + grow;
+    ctx.beginPath();
+    ctx.moveTo(x - 4 * k - grow, from);
+    ctx.lineTo(x, tip);
+    ctx.lineTo(x + 4 * k + grow, from);
+    ctx.closePath();
+    ctx.fill();
+  };
   ctx.fillStyle = C.ink;
-  ctx.fillRect(left - k, top - k, w + 2 * k, h + 2 * k);
-  ctx.fillRect(x - 4 * k, tail, 9 * k, 5 * k);
+  slab(ctx, left - 1.5 * k, top - 1.5 * k, w + 3 * k, h + 3 * k, 6 * k);
+  point(1.5 * k);
   ctx.fillStyle = C.white;
-  ctx.fillRect(left, top, w, h);
-  ctx.fillRect(x - 3 * k, under ? tail + 2 * k : tail, 7 * k, 3 * k);
+  slab(ctx, left, top, w, h, 4.5 * k);
+  point(0);
   ctx.fillStyle = C.ink;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'alphabetic';
@@ -1375,51 +1158,60 @@ function drawFoeOver(
   const bar = 4 * k;
   if (!kind.boss) {
     ctx.fillStyle = C.ink;
-    ctx.fillRect(x - k, y - k, w + 2 * k, bar + 2 * k);
+    slab(ctx, x - 1.5 * k, y - 1.5 * k, w + 3 * k, bar + 3 * k, 4 * k);
     ctx.fillStyle = C.shade;
-    ctx.fillRect(x, y, w, bar);
+    slab(ctx, x, y, w, bar, 2 * k);
     ctx.fillStyle = C.hurt;
-    ctx.fillRect(x, y, (w * foe.hp) / def.hp, bar);
+    slab(ctx, x, y, (w * foe.hp) / def.hp, bar, 2 * k);
   }
   if (foe.engaged && !foe.heavy) {
     // The next ordinary blow, filling; it turns hot just before it falls.
     const f = Math.min(1, Math.max(0, 1 - foe.blowMs / def.speedMs));
     ctx.fillStyle = C.ink;
-    ctx.fillRect(x - k, y + bar + k, w + 2 * k, 3 * k);
+    slab(ctx, x - 1.5 * k, y + bar + k, w + 3 * k, 3.5 * k, 1.7 * k);
     ctx.fillStyle = foe.blowMs <= 500 ? C.fire1 : C.metal2;
     ctx.fillRect(x, y + bar + 2 * k, w * f, k);
   }
   if (foe.rallied) {
     // Egged on by the parrot: a pair of bold green chevrons over his head, flickering.
     const on = Math.floor(battle.clock / 200) % 2 === 0;
-    const cx = shownX + w / 2 + 4 * k;
-    const cy = y - 12 * k;
-    const s = 2 * k;
-    ctx.fillStyle = C.ink;
-    ctx.fillRect(cx - k, cy - k, 15 * k, 12 * k);
-    ctx.fillStyle = on ? C.green : C.greenDark;
-    for (const dx of [0, 6]) {
-      for (let i = 0; i < 5; i++) {
-        const off = i < 3 ? i : 4 - i;
-        ctx.fillRect(cx + (dx + off) * k, cy + i * s, s, s);
+    const cx = shownX + w / 2 + 5 * k;
+    const cy = y - 6 * k;
+    for (const [grow, ink] of [
+      [1.6 * k, C.ink],
+      [0, on ? C.green : C.greenDark],
+    ] as const) {
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 3 * k + 2 * grow;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      for (const dx of [0, 6 * k]) {
+        ctx.moveTo(cx + dx, cy - 4 * k);
+        ctx.lineTo(cx + dx + 4 * k, cy);
+        ctx.lineTo(cx + dx, cy + 4 * k);
       }
+      ctx.stroke();
     }
   }
   if (foe.heavy) {
     // Winding up something big.
     const blink = Math.floor(battle.clock / 120) % 2 === 0;
-    label(ctx, '!', shownX, y - 3 * k, 18, blink ? C.fire1 : C.fire2, k);
+    label(ctx, '!', shownX, y - 3 * k, 24, blink ? C.fire1 : C.fire2, k);
   } else if (targeted) {
-    const tx = shownX;
-    const ty = y - 5 * k;
-    ctx.fillStyle = C.ink;
-    ctx.fillRect(tx - 6 * k, ty - 6 * k, 13 * k, 3 * k);
-    ctx.fillRect(tx - 5 * k, ty - 3 * k, 11 * k, 3 * k);
-    ctx.fillRect(tx - 3 * k, ty, 7 * k, 3 * k);
-    ctx.fillStyle = C.gold;
-    ctx.fillRect(tx - 5 * k, ty - 5 * k, 11 * k, k);
-    ctx.fillRect(tx - 4 * k, ty - 2 * k, 9 * k, k);
-    ctx.fillRect(tx - 2 * k, ty + k, 5 * k, k);
+    const ty = y - 6 * k;
+    for (const [grow, ink] of [
+      [1.6 * k, C.ink],
+      [0, C.gold],
+    ] as const) {
+      ctx.fillStyle = ink;
+      ctx.beginPath();
+      ctx.moveTo(shownX - 5.5 * k - grow * 1.6, ty - 4 * k - grow);
+      ctx.lineTo(shownX + 5.5 * k + grow * 1.6, ty - 4 * k - grow);
+      ctx.lineTo(shownX, ty + 3.5 * k + grow * 1.5);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
 }
 
@@ -1454,44 +1246,44 @@ function drawEffectOver(
     case 'hit': {
       const top = e.on === 'hero' ? overHero : e.at.y - 12;
       const x = (e.on === 'hero' ? hero.x - 14 : e.at.x) + nudge;
-      label(ctx, String(e.amount), x, top - rise, 18, e.on === 'hero' ? C.hurt : C.white, k);
+      label(ctx, String(e.amount), x, top - rise, 25, e.on === 'hero' ? C.hurt : C.white, k);
       break;
     }
     case 'miss': {
       const top = e.on === 'hero' ? overHero : e.at.y - 12;
       const x = (e.on === 'hero' ? hero.x - 14 : e.at.x) + nudge;
-      label(ctx, 'miss', x, top - rise, 13, C.metal2, k, WORDS);
+      label(ctx, 'miss', x, top - rise, 15, C.metal2, k, WORDS);
       break;
     }
     case 'heal':
-      label(ctx, `+${e.amount}`, hero.x + 18, overHero - rise, 17, C.heal, k);
+      label(ctx, `+${e.amount}`, hero.x + 18, overHero - rise, 23, C.heal, k);
       break;
     case 'empty':
-      label(ctx, 'Out of arrows', hero.x, overHero - 4 - rise, 13, C.sand, k, WORDS);
+      label(ctx, 'Out of arrows', hero.x, overHero - 4 - rise, 15, C.sand, k, WORDS);
       break;
     case 'splash':
-      label(ctx, 'splash', e.at.x, e.at.y - heroTall - 12 - rise, 13, C.white, k, WORDS);
+      label(ctx, 'splash', e.at.x, e.at.y - heroTall - 12 - rise, 15, C.white, k, WORDS);
       break;
     case 'landed':
-      if (e.doused) label(ctx, 'fizz', e.at.x, e.at.y - 26 - rise, 13, C.smoke, k, WORDS);
+      if (e.doused) label(ctx, 'fizz', e.at.x, e.at.y - 26 - rise, 15, C.smoke, k, WORDS);
       break;
     case 'reel':
-      label(ctx, 'Staggered!', e.at.x, e.at.y - 22 - rise, 14, C.gold, k, WORDS);
+      label(ctx, 'Staggered!', e.at.x, e.at.y - 22 - rise, 16, C.gold, k, WORDS);
       break;
     case 'blocked':
-      label(ctx, 'Blocked', e.at.x, e.at.y - 12 - rise, 14, C.metal2, k, WORDS);
+      label(ctx, 'Blocked', e.at.x, e.at.y - 12 - rise, 16, C.metal2, k, WORDS);
       break;
     case 'dazzled':
-      label(ctx, 'Dazzled!', e.at.x, e.at.y - 12 - rise, 15, C.flame, k, WORDS);
+      label(ctx, 'Dazzled!', e.at.x, e.at.y - 12 - rise, 17, C.flame, k, WORDS);
       break;
     case 'interrupted':
-      label(ctx, 'Put out!', hero.x, overHero - 4 - rise, 14, C.hurt, k, WORDS);
+      label(ctx, 'Put out!', hero.x, overHero - 4 - rise, 16, C.hurt, k, WORDS);
       break;
     case 'lit':
-      label(ctx, 'Lit', e.at.x, e.at.y - 70 - rise, 14, C.flame, k, WORDS);
+      label(ctx, 'Lit', e.at.x, e.at.y - 70 - rise, 16, C.flame, k, WORDS);
       break;
     case 'snuffed':
-      label(ctx, 'Out', e.at.x, e.at.y - 70 - rise, 14, C.smoke, k, WORDS);
+      label(ctx, 'Out', e.at.x, e.at.y - 70 - rise, 16, C.smoke, k, WORDS);
       break;
     default:
       break;
@@ -1513,7 +1305,12 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
         [-6, 4],
         [6, 3],
       ] as const)
-        ctx.fillRect(Math.round(e.at.x) + dx, Math.round(e.at.y) - 12 - rise * 2 + dy, 1, 3);
+        taper(
+          ctx,
+          { x: e.at.x + dx, y: e.at.y - 12 - rise * 2 + dy + 3 },
+          { x: e.at.x + dx, y: e.at.y - 14 - rise * 2 + dy },
+          2.2,
+        );
       break;
     case 'shot': {
       if (age > ARROW_MS) break;
@@ -1527,18 +1324,17 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
       const x = from.x + (to.x - from.x) * k;
       const y = from.y + (to.y - from.y) * k;
       ctx.fillStyle = C.wood;
-      for (let i = 1; i < 10; i++)
-        ctx.fillRect(Math.round(x - ux * i), Math.round(y - uy * i), 1, 1);
+      taper(ctx, { x, y }, { x: x - ux * 14, y: y - uy * 14 }, 1.8);
       ctx.fillStyle = C.metal1;
-      ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+      taper(ctx, { x: x - ux, y: y - uy }, { x: x + ux * 4, y: y + uy * 4 }, 3);
       break;
     }
     case 'splash': {
       // Washed off: rings of foam spreading where he stood.
       ctx.globalAlpha = Math.max(0, 1 - t);
       ctx.fillStyle = C.foam;
-      ring(ctx, e.at.x, e.at.y, 6 + t * 21, 1);
-      ring(ctx, e.at.x, e.at.y, 3 + t * 12, 1);
+      ring(ctx, e.at.x, e.at.y, 6 + t * 21, 1.5);
+      ring(ctx, e.at.x, e.at.y, 3 + t * 12, 1.5);
       break;
     }
     case 'lit': {
@@ -1546,8 +1342,8 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
       const at = { x: e.at.x, y: e.at.y - 44 };
       ctx.globalAlpha = Math.max(0, 1 - t);
       ctx.fillStyle = C.flame;
-      ring(ctx, at.x, at.y, 4 + t * 30, 1);
-      ring(ctx, at.x, at.y, 2 + t * 16, 1);
+      ring(ctx, at.x, at.y, 4 + t * 30, 1.5);
+      ring(ctx, at.x, at.y, 2 + t * 16, 1.5);
       break;
     }
     case 'snuffed': {
@@ -1568,15 +1364,11 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
       const k = age / 260;
       ctx.globalAlpha = 1 - k;
       ctx.fillStyle = C.wood;
-      for (let i = 0; i < 24; i++) {
-        const f = Math.max(0, k - i / 60);
-        ctx.fillRect(
-          Math.round(e.at.x + (e.to.x - e.at.x) * f),
-          Math.round(e.at.y + (e.to.y - e.at.y) * f) - 10 + (i % 3) * 4,
-          3,
-          1,
-        );
-      }
+      const on = (f: number, dy: number): Point => ({
+        x: e.at.x + (e.to.x - e.at.x) * f,
+        y: e.at.y + (e.to.y - e.at.y) * f - 10 + dy,
+      });
+      for (const dy of [0, 4, 8]) taper(ctx, on(k, dy), on(Math.max(0, k - 0.4), dy), 2);
       break;
     }
     case 'erupt': {
@@ -1586,11 +1378,11 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         const d = 6 + t * 30;
-        ctx.fillRect(
-          Math.round(e.at.x + Math.cos(a) * d),
-          Math.round(e.at.y + Math.sin(a) * d * 0.6 - Math.sin(Math.PI * t) * 16),
-          3,
-          3,
+        disc(
+          ctx,
+          e.at.x + Math.cos(a) * d,
+          e.at.y + Math.sin(a) * d * 0.6 - Math.sin(Math.PI * t) * 16,
+          1.8,
         );
       }
       break;
@@ -1604,7 +1396,7 @@ function drawEffectArt(ctx: CanvasRenderingContext2D, e: Effect, clock: number):
         [0, 4],
         [-4, 8],
       ] as const)
-        ctx.fillRect(Math.round(e.at.x + dx * (1 + t)), Math.round(e.at.y + dy * (1 + t)), 2, 2);
+        disc(ctx, e.at.x + dx * (1 + t), e.at.y + dy * (1 + t), 1.3);
       break;
     }
     default:
@@ -1684,7 +1476,9 @@ function drawRipples(ctx: CanvasRenderingContext2D, cells: readonly Cell[], cloc
     for (let i = 0; i < 2; i++) {
       const row = (((c.col * 5 + c.row * 3 + i * 7 + phase) % 6) + 6) % 6;
       const at = ((c.col * 11 + i * 5 + phase * 2) % 16) + 2;
-      ctx.fillRect(x + at, y + 3 + row * 3 + i * 4, 6, 1);
+      const line = y + 3.5 + row * 3 + i * 4;
+      taper(ctx, { x: x + at + 2.5, y: line }, { x: x + at - 1, y: line + 0.4 }, 1.6);
+      taper(ctx, { x: x + at + 2.5, y: line }, { x: x + at + 7, y: line + 0.4 }, 1.6);
     }
   }
   ctx.globalAlpha = 1;
@@ -1725,20 +1519,24 @@ function fuseGlow(strength: number): HTMLCanvasElement | null {
   );
   if (fuseGlows[i] !== undefined) return fuseGlows[i]!;
   const size = 2 * FUSE_R + 1;
-  const px = new Float64Array(size * size * 4);
   // Half the fuse's strength on the ground: the flame is in his hands, above it.
-  addGlow(px, size, size, {
+  const light = lightAlone(size, size, DETAIL, {
     x: FUSE_R + 0.5,
     y: FUSE_R + 0.5,
     radius: FUSE_LIGHT2.radius,
     strength: (0.5 * FUSE_LIGHT2.strength * (i + 1)) / FUSE_STEPS,
+    rgb: GLOW_RGB,
   });
-  const data = new Uint8ClampedArray(px.length);
-  for (let j = 0; j < px.length; j++) data[j] = px[j]!;
   const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  canvas.getContext('2d')?.putImageData(new ImageData(data, size, size), 0, 0);
+  canvas.width = light.width;
+  canvas.height = light.height;
+  canvas
+    .getContext('2d')
+    ?.putImageData(
+      new ImageData(light.data as Uint8ClampedArray<ArrayBuffer>, light.width, light.height),
+      0,
+      0,
+    );
   fuseGlows[i] = canvas;
   return canvas;
 }
@@ -2106,7 +1904,7 @@ export function fightExtra(
         const x = Math.round(dive.at.x) - sinking.feet.x;
         const y = Math.round(dive.at.y) - sinking.feet.y;
         actors.push({ image: sinking.image, x, y, base: Math.round(dive.at.y) });
-        boxes.push({ x: x - 1, y: y - 1, w: sinking.image.width + 2, h: sinking.image.height + 2 });
+        boxes.push({ x: x - 1, y: y - 1, w: artW(sinking.image) + 2, h: artH(sinking.image) + 2 });
         continue;
       }
       mounds.push(foe.at);
@@ -2160,8 +1958,8 @@ export function fightExtra(
       boxes.push({
         x: feet.x - drawn.feet.x - 1,
         y: feet.y - drawn.feet.y - 1,
-        w: drawn.image.width + 2,
-        h: drawn.image.height + 2,
+        w: artW(drawn.image) + 2,
+        h: artH(drawn.image) + 2,
       });
       // What glows in its hands (the powder monkey's lit fuse) lights the ground about him.
       for (const g of drawn.glows) {
@@ -2214,8 +2012,8 @@ export function fightExtra(
         boxes.push({
           x: placed.x,
           y: placed.y,
-          w: placed.image.width,
-          h: placed.image.height,
+          w: artW(placed.image),
+          h: artH(placed.image),
         });
       }
     }
@@ -2373,8 +2171,8 @@ export function fightExtra(
   for (const p of battle.piles)
     if (p.room === run.room) {
       // Its picture where it lies, and the pixel it bobs.
-      const w = art.loot?.image.width ?? 18;
-      const h = art.loot?.image.height ?? 18;
+      const w = art.loot ? artW(art.loot.image) : 18;
+      const h = art.loot ? artH(art.loot.image) : 18;
       const fx = art.loot?.feet.x ?? 9;
       const fy = art.loot?.feet.y ?? 16;
       boxes.push({
@@ -2396,7 +2194,7 @@ export function fightExtra(
       const foot = c.row * T + T - 1;
       actors.push({ image: barsImage, x, y: foot - barsArt.base, base: foot });
       if (released > 0 || clock < 200)
-        boxes.push({ x, y: foot - barsArt.base, w: barsImage.width, h: barsImage.height });
+        boxes.push({ x, y: foot - barsArt.base, w: artW(barsImage), h: artH(barsImage) });
     }
   });
   // The doors are drawn again only while they fade open.
@@ -2498,23 +2296,24 @@ export function fightExtra(
     ground(ctx) {
       // Each door's piece with the ground it lights, past the room's edge too: barred, or open fading in.
       for (const d of doors) {
-        if (opening < 1 && d.barred) ctx.drawImage(d.barred, d.box.x, d.box.y);
+        if (opening < 1 && d.barred) lay(ctx, d.barred, d.box.x, d.box.y);
         if (opening > 0 && d.open) {
           ctx.globalAlpha = opening;
-          ctx.drawImage(d.open, d.box.x, d.box.y);
+          lay(ctx, d.open, d.box.x, d.box.y);
           ctx.globalAlpha = 1;
         }
       }
-      for (const s of shadows) ctx.drawImage(s.image, s.x, s.y);
+      for (const s of shadows) lay(ctx, s.image, s.x, s.y);
       fuses.forEach((at, i) => {
         const glow = fuseGlow(flicker2({ ...FUSE_LIGHT2, x: 0, y: 0 }, clock, i).strength);
-        if (glow) ctx.drawImage(glow, Math.round(at.x) - FUSE_R, Math.round(at.y) - FUSE_R);
+        if (glow) lay(ctx, glow, Math.round(at.x) - FUSE_R, Math.round(at.y) - FUSE_R);
       });
       if (ripples.length > 0) drawRipples(ctx, ripples, clock);
       for (const p of battle.piles) {
         if (p.room !== run.room || !art.loot) continue;
         const bobbed = Math.floor(clock / 400) % 2;
-        ctx.drawImage(
+        lay(
+          ctx,
           art.loot.image,
           Math.round(p.at.x) - art.loot.feet.x,
           Math.round(p.at.y) - art.loot.feet.y - bobbed,
@@ -2540,11 +2339,7 @@ export function fightExtra(
         const frame = Math.floor(clock / 140) % BURROW_MOUND2_FRAMES;
         const art = pieceCanvas(`mound ${frame}`, () => burrowMound2(frame), look.theme.palette);
         if (art)
-          ctx.drawImage(
-            art.image,
-            Math.round(at.x - art.anchor.x),
-            Math.round(at.y - art.anchor.y),
-          );
+          lay(ctx, art.image, Math.round(at.x - art.anchor.x), Math.round(at.y - art.anchor.y));
         else drawMound(ctx, at, clock);
       }
       for (const foe of here)
@@ -2590,18 +2385,24 @@ export function fightExtra(
           t.origin.y - 30 + (t.at.y - t.origin.y + 30) * f - Math.sin(Math.PI * f) * 54,
         );
         if (isKeg && keg && kegArt) {
-          ctx.drawImage(keg, x - kegArt.foot, y - kegArt.base);
+          lay(ctx, keg, x - kegArt.foot, y - kegArt.base);
           // The fuse, burning down: a spark that flickers faster as it goes.
           const spark = Math.floor(clock / (p > 0.75 ? 50 : 110)) % 2 === 0;
           ctx.fillStyle = spark ? C.fire1 : C.fire2;
-          ctx.fillRect(x + 1, y - kegArt.base - 3, 2, 2);
+          disc(ctx, x + 2, y - kegArt.base - 2, spark ? 2 : 1.4);
         } else {
+          // A bottle, end over end.
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(p * 9);
           ctx.fillStyle = C.ink;
-          ctx.fillRect(x - 3, y - 4, 7, 10);
+          slab(ctx, -4, -4, 8, 11, 2.5);
+          slab(ctx, -2.2, -8, 4.4, 6, 1);
           ctx.fillStyle = C.greenDark;
-          ctx.fillRect(x - 2, y - 2, 5, 6);
+          slab(ctx, -2.8, -2.8, 5.6, 8.6, 1.8);
           ctx.fillStyle = C.sand;
-          ctx.fillRect(x, y - 3, 1, 1);
+          slab(ctx, -1.1, -6.9, 2.2, 3.4, 0.5);
+          ctx.restore();
         }
       }
       for (const c of clouds) drawCloudArt(ctx, c, clock, look.theme.palette);
@@ -2613,7 +2414,7 @@ export function fightExtra(
         ctx.fillStyle = C.gold;
         for (let i = 0; i < 3; i++) {
           const a = clock / 180 + (i * Math.PI * 2) / 3;
-          ctx.fillRect(Math.round(cx + Math.cos(a) * 10), Math.round(cy + Math.sin(a) * 4), 2, 2);
+          disc(ctx, cx + Math.cos(a) * 10, cy + Math.sin(a) * 4, 1.6);
         }
       }
       for (const e of battle.effects) {
@@ -2630,7 +2431,8 @@ export function fightExtra(
           );
           if (art) {
             ctx.globalAlpha = Math.max(0, Math.min(1, (EFFECT_MS - (clock - e.from)) / 200));
-            ctx.drawImage(
+            lay(
+              ctx,
               art.image,
               Math.round(e.at.x - art.anchor.x),
               Math.round(e.at.y - art.anchor.y),
@@ -2646,13 +2448,22 @@ export function fightExtra(
         // Braced: a small shield over his head.
         const x = Math.round(hero.x);
         const y = Math.round(hero.y) - HERO_TALL - 18;
+        const shield = (grow: number): void => {
+          ctx.beginPath();
+          ctx.moveTo(x - 6 - grow, y - grow);
+          ctx.lineTo(x + 6 + grow, y - grow);
+          ctx.quadraticCurveTo(x + 6 + grow, y + 7, x, y + 11 + grow * 1.3);
+          ctx.quadraticCurveTo(x - 6 - grow, y + 7, x - 6 - grow, y - grow);
+          ctx.closePath();
+          ctx.fill();
+        };
         ctx.fillStyle = C.ink;
-        ctx.fillRect(x - 6, y - 1, 13, 12);
+        shield(1.4);
         ctx.fillStyle = C.metal2;
-        ctx.fillRect(x - 5, y, 11, 7);
-        ctx.fillRect(x - 3, y + 7, 7, 2);
+        shield(0);
         ctx.fillStyle = C.gold;
-        ctx.fillRect(x, y, 1, 9);
+        slab(ctx, x - 0.8, y + 0.5, 1.6, 9, 0.8);
+        slab(ctx, x - 4.5, y + 2.6, 9, 1.5, 0.7);
       }
     },
     overlay(ctx, k, area) {

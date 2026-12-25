@@ -14,7 +14,7 @@ import { feetOf, STANDING2 } from '../../src/scene/town2';
 import { IDLE2_FRAMES } from '../../src/art/character2';
 import { shadowBox } from '../../src/scene/shadow2';
 import { DAY2 } from '../../src/art/town2/ramps';
-import { rasterize2 } from '../../src/art/town2/raster';
+import { DETAIL, rasterize2 } from '../../src/art/town2/raster';
 
 // The town's pixels, worked out without a canvas, as the worker works them
 // out. Composing the art lane's ground takes a second or two, so these share
@@ -29,7 +29,7 @@ describe('the C-scale town’s pixels', () => {
   it('paints the ground in strips exactly as it would whole, with every piece in depth order', () => {
     const px = paintTown('day');
     expect(px.composed).toBe(false);
-    expect(px.still.data.length).toBe(TOWN2_W * TOWN2_H * 4);
+    expect(px.still.data.length).toBe(TOWN2_W * TOWN2_H * DETAIL ** 2 * 4);
     // A band of rows across a strip's edge (rows 120-136, nobody standing there), against the art lane's own raster.
     const pic = town2Ground('day');
     const whole = rasterize2(
@@ -38,8 +38,20 @@ describe('the C-scale town’s pixels', () => {
         glows: pic.glows.map((g) => ({ ...g, y: g.y - 120 })),
       },
       DAY2,
+      DETAIL,
+      {
+        from: {
+          x0: 0,
+          y0: 120,
+          above: pic.grid.d.subarray(119 * TOWN2_W, 120 * TOWN2_W),
+          below: pic.grid.d.subarray(136 * TOWN2_W, 137 * TOWN2_W),
+        },
+      },
     );
-    expect(px.still.data.subarray(120 * TOWN2_W * 4, 136 * TOWN2_W * 4)).toEqual(whole.data);
+    const row = TOWN2_W * DETAIL ** 2 * 4;
+    // As bytes, not `toEqual`: a band is a few hundred thousand numbers.
+    const band = Buffer.from(px.still.data.subarray(120 * row, 136 * row));
+    expect(band.compare(Buffer.from(whole.data))).toBe(0);
     const bases = px.standing.map((s) => s.base);
     expect(bases).toEqual([...bases].sort((a, b) => a - b));
     for (const s of px.standing) expect(px.pieces[s.piece]).toBeDefined();

@@ -8,6 +8,7 @@
  * on exactly as the unbroken run, lanterns and clouds and all.
  */
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import {
   advanceBattle,
   alive,
@@ -197,7 +198,7 @@ describe('the light', () => {
     const look = litRoom(room, lampMask(b.lamps!.hollow!));
     const { cells, data } = groundPixels(look, 0, false);
     const luma = (x: number, y: number): number => {
-      const i = (Math.round(y) * cells.w + Math.round(x)) * 4;
+      const i = (Math.round(y) * DETAIL * cells.w * DETAIL + Math.round(x) * DETAIL) * 4;
       return data[i]! + data[i + 1]! + data[i + 2]!;
     };
     expect(luma(m.x + 20, m.y)).toBeGreaterThan(luma(m.x + LAMP_POOL * 2.5, m.y));

@@ -7,7 +7,7 @@
  *
  * Pictures are `Picture2`s (town2/cells.ts), so a figure can be stamped into
  * the C-scale town's own grid. For a scene, take the sprite (`characterSprite2`,
- * `townsfolkSprite2`): an offscreen canvas at one pixel per art pixel, drawn
+ * `townsfolkSprite2`): an offscreen canvas at `DETAIL` dots an art pixel, drawn
  * once per look, outfit and time of day and kept, to be drawn with `drawImage`
  * at the scene's scale and never rasterized in a frame.
  */
@@ -278,14 +278,15 @@ export function characterCanvas2(
 export const c2Scale = (cssWidth: number, dpr: number): number =>
   town2Scale(Math.min(cssWidth, 480), dpr);
 
-/** The character on an offscreen canvas, one pixel per art pixel, made once per look, outfit and time of day. */
+/** The character on an offscreen canvas, `DETAIL` dots an art pixel, made once per look, outfit and time of day. */
 export function characterSprite2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
   time: TimeOfDay = 'day',
+  detail?: number,
 ): HTMLCanvasElement {
   const key = `hero ${keyOf(look, wornItemIds, [])}`;
-  return spriteCanvas(key, characterPicture2(look, wornItemIds), paletteFor(time));
+  return spriteCanvas(key, characterPicture2(look, wornItemIds), paletteFor(time), detail);
 }
 
 /** The townsfolk at the C scale, by the ids the town uses today, and the villagers. */
@@ -301,7 +302,7 @@ export function townsfolkPicture2(id: string): Picture2 | null {
 export const townsfolkName2 = (id: string): string | null =>
   FOLK2.find((f) => f.id === id)?.name ?? null;
 
-/** A townsperson on an offscreen canvas, one pixel per art pixel, made once per time of day; null for an unknown id. */
+/** A townsperson on an offscreen canvas, `DETAIL` dots an art pixel, made once per time of day; null for an unknown id. */
 export function townsfolkSprite2(id: string, time: TimeOfDay = 'day'): HTMLCanvasElement | null {
   const pic = townsfolkPicture2(id);
   return pic ? spriteCanvas(`folk ${id}`, pic, paletteFor(time)) : null;
@@ -516,7 +517,7 @@ export function characterThreeQuarterPicture2(
   return pic;
 }
 
-/** The turned standing hero on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** The turned standing hero on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterThreeQuarter2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -534,7 +535,7 @@ export function characterThreeQuarter2(
 }
 
 /**
- * A walk frame on an offscreen canvas at one pixel per art pixel, made the
+ * A walk frame on an offscreen canvas at `DETAIL` dots an art pixel, made the
  * first time it is asked for (per look, outfit, time of day, facing and
  * frame) and kept, like `characterSprite2`; `forgetSprites()` frees them.
  */
@@ -561,13 +562,15 @@ export function characterIdle2(
   wornItemIds: readonly string[],
   time: TimeOfDay,
   frame: number,
+  detail?: number,
 ): HTMLCanvasElement {
   const f = Math.abs(Math.floor(frame)) % IDLE2_FRAMES;
-  if (f === 0) return characterSprite2(look, wornItemIds, time);
+  if (f === 0) return characterSprite2(look, wornItemIds, time, detail);
   return spriteCanvas(
     `hero idle ${f} ${keyOf(look, wornItemIds, [])}`,
     characterIdlePicture2(look, wornItemIds, f),
     paletteFor(time),
+    detail,
   );
 }
 
@@ -839,7 +842,7 @@ export function characterStrikeTagged2(
   return dress && sideWalkGrid(dress, f, WALK2_STRIDE, facing === 'left', sideStrikePose(dress, f));
 }
 
-/** The blow on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** The blow on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterStrike2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -982,7 +985,7 @@ export function characterActivityPicture2(
   return pic;
 }
 
-/** An activity frame on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** An activity frame on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterActivity2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -990,6 +993,7 @@ export function characterActivity2(
   activity: string,
   frame: number,
   extra: readonly string[] = [],
+  detail?: number,
 ): HTMLCanvasElement {
   const n = Math.max(1, activityFrames2(activity));
   const f = (((Math.floor(frame) % n) + n) % n) | 0;
@@ -997,6 +1001,7 @@ export function characterActivity2(
     `hero work ${activity} ${f} ${keyOf(look, wornItemIds, extra)}`,
     characterActivityPicture2(look, wornItemIds, activity, f, extra),
     paletteFor(time),
+    detail,
   );
 }
 

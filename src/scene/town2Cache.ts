@@ -28,7 +28,7 @@ import type { Raw } from './figures2';
 import type { Facings, KeptReport, TownFacts, TownPaint } from './town2Facts';
 
 /** Bumped when what is kept changes shape, so an old shape is never read as the new. */
-export const CACHE_FORMAT = 1;
+export const CACHE_FORMAT = 2;
 
 /** How long storage gets to answer before the town is worked out without it. */
 export const STORE_WAIT_MS = 1500;

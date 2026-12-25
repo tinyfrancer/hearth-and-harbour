@@ -19,7 +19,7 @@ import type { Glow } from '../art/raster';
 import { tgrid } from '../art/town2/cells';
 import { IDLE2_FRAMES } from '../art/character2';
 import { town2Facts as pieceFacts, town2Piece } from '../art/town2/pieces';
-import { rasterize2 } from '../art/town2/raster';
+import { DETAIL, rasterize2 } from '../art/town2/raster';
 import {
   forgetTown2Grids,
   town2Ground,
@@ -188,8 +188,8 @@ export interface KeptReport {
   readonly why?: string;
 }
 
-/** How many rows of the ground are turned into colours at a time: a strip's colours are 1.5 MB. */
-const STRIP = 128;
+/** How many rows of the ground are printed at a time: a strip's colours are 3 MB. */
+const STRIP = 64;
 
 /** Rows `y0` to `y0 + h` of a grid, as a picture of their own, with the glows moved to match. */
 function rowsOf(d: Int16Array, glows: readonly Glow[], y0: number, h: number) {
@@ -200,8 +200,12 @@ function rowsOf(d: Int16Array, glows: readonly Glow[], y0: number, h: number) {
   };
 }
 
-/** A picture's pixels as `Raw`. */
-const raw = (w: number, h: number, data: Uint8ClampedArray): Raw => ({ w, h, data });
+/** A print of something `w` by `h` art pixels, as `Raw`. */
+const raw = (w: number, h: number, data: Uint8ClampedArray): Raw => ({
+  w: w * DETAIL,
+  h: h * DETAIL,
+  data,
+});
 
 /** The person standing at feet `feet` facing either way: where their canvas goes, and its box. */
 function figureBox(feet: { x: number; y: number }, facing: Facing): Box {
@@ -231,11 +235,22 @@ export function paintTown(time: TimeOfDay, progress?: (step: TownStep) => void):
   const grid = { w: TOWN2_W, h: TOWN2_H, d: cells };
   // The strollers' shadows go with them (`town2Art.ts`); only those who stand have one laid in.
   for (const p of STANDING2) layShadow(grid, feetOf(p), time);
-  const ground = new Uint8ClampedArray(TOWN2_W * TOWN2_H * 4);
+  const ground = new Uint8ClampedArray(TOWN2_W * TOWN2_H * DETAIL * DETAIL * 4);
   for (let y0 = 0; y0 < TOWN2_H; y0 += STRIP) {
     const h = Math.min(STRIP, TOWN2_H - y0);
     const strip = rowsOf(cells, pic.glows, y0, h);
-    ground.set(rasterize2(strip, palette, 1).data, y0 * TOWN2_W * 4);
+    // The rows either side go with it, so the edges cut across a seam join up.
+    const row = (y: number): Int16Array => cells.subarray(y * TOWN2_W, (y + 1) * TOWN2_W);
+    const from = {
+      x0: 0,
+      y0,
+      ...(y0 > 0 ? { above: row(y0 - 1) } : {}),
+      ...(y0 + h < TOWN2_H ? { below: row(y0 + h) } : {}),
+    };
+    ground.set(
+      rasterize2(strip, palette, DETAIL, { from }).data,
+      y0 * TOWN2_W * DETAIL * DETAIL * 4,
+    );
   }
   progress?.(3);
 

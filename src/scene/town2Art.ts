@@ -7,8 +7,9 @@
  * from the ground as he walks.
  *
  * Memory, the reason the stage's own still-maker is not used: the town is
- * 1440 x 2136 art pixels, 12.3 MB a picture. One still is kept, for one time
- * of day, with the standing pieces' own pictures (4 to 5 MB) for drawing
+ * 1440 x 2136 art pixels, printed at two dots each: 49 MB a picture. One still
+ * is kept, for one time of day, with the standing pieces' own pictures (16 to
+ * 20 MB) for drawing
  * them again in front of the hero, and the ground's cells (6.2 MB) for his
  * shadow. Changing the time of day paints the other, then lets the first go.
  * The townsfolk are not in the still, so their turning to look at the hero
@@ -25,7 +26,7 @@
  */
 import type { Palette } from '../art/palette';
 import { shines, type Glow } from '../art/raster';
-import { rasterize2 } from '../art/town2/raster';
+import { DETAIL, rasterize2 } from '../art/town2/raster';
 import { TOWN2_H, TOWN2_W } from '../art/town2/town';
 import type { GameState } from '../core/state';
 import type { TimeOfDay } from './daylight';
@@ -398,10 +399,10 @@ class Shadow {
     this.middle = { x: -this.box.x, y: -this.box.y };
     this.cells = { w: this.box.w, h: this.box.h, d: new Int16Array(this.box.w * this.box.h) };
     this.canvas = document.createElement('canvas');
-    this.canvas.width = this.box.w;
-    this.canvas.height = this.box.h;
+    this.canvas.width = this.box.w * DETAIL;
+    this.canvas.height = this.box.h * DETAIL;
     this.ctx = this.canvas.getContext('2d');
-    this.pixels = new ImageData(this.box.w, this.box.h);
+    this.pixels = new ImageData(this.box.w * DETAIL, this.box.h * DETAIL);
     const palette = palette2(time);
     this.lights = lights.filter((g) => shines(g, palette));
   }
@@ -422,25 +423,12 @@ class Shadow {
     for (const g of this.lights)
       if (reaches(g, here)) this.glows.push({ ...g, x: g.x - x0, y: g.y - y0 });
     const palette = palette2(this.time);
-    if (this.glows.length) {
-      const image = rasterize2({ grid: this.cells, glows: this.glows }, palette, 1);
-      this.pixels.data.set(image.data);
-    } else {
-      // No lamp near: the cells' colours straight into the one buffer kept, nothing made.
-      // A shadow is cut every frame he walks, and making buffers at that rate kept the
-      // collector busy enough to cost a frame now and then.
-      const out = this.pixels.data;
-      const d = this.cells.d;
-      const rgb = palette.rgb;
-      for (let i = 0; i < d.length; i++) {
-        const c = d[i]!;
-        const o = i * 4;
-        out[o] = rgb[c * 3]!;
-        out[o + 1] = rgb[c * 3 + 1]!;
-        out[o + 2] = rgb[c * 3 + 2]!;
-        out[o + 3] = c ? 255 : 0;
-      }
-    }
+    // Printed from where it lies, so its strokes run on from the ground's round it.
+    const image = rasterize2({ grid: this.cells, glows: this.glows }, palette, DETAIL, {
+      from: { x0, y0 },
+      halo: false,
+    });
+    this.pixels.data.set(image.data);
     this.ctx.putImageData(this.pixels, 0, 0);
     return this.canvas;
   }
@@ -491,7 +479,7 @@ function madeOf(
     const ctx = canvas?.getContext('2d');
     if (ctx)
       for (const s of paint.standing)
-        if (pieces[s.piece]) ctx.drawImage(pieces[s.piece]!, s.x, s.y);
+        if (pieces[s.piece]) ctx.drawImage(pieces[s.piece]!, s.x * DETAIL, s.y * DETAIL);
     still = canvas;
   }
   if (!still) {

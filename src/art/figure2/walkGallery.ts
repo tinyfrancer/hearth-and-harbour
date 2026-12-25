@@ -1,9 +1,8 @@
 /**
  * Walking figures for the art gallery (B9, B10b): a figure walking toward the
  * camera, to the right, to the left, away, and standing breathing, side by side on
- * one canvas, animated. Each frame is the door's kept sprite (one pixel per
- * art pixel) drawn up to game scale with `drawImage`; nothing is rasterized
- * while it plays. A preview stops itself once it is taken off the page.
+ * one canvas, animated. Each frame is the door's kept print, drawn at game
+ * scale with `drawImage`; nothing is printed while it plays. A preview stops itself once it is taken off the page.
  */
 import { deviceSize } from '../canvas';
 import {
@@ -16,6 +15,7 @@ import {
   type Facing2,
 } from '../character2';
 import type { TimeOfDay } from '../town2/ramps';
+import { artH, artW } from '../town2/raster';
 
 /** What a preview shows: a walk frame, or a breathing frame. */
 export interface Walker2 {
@@ -45,8 +45,8 @@ export function walkPreview(
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
   const cell = FIGURE2_W + GAP;
-  const artW = cell * (FACINGS.length + 1) - GAP;
-  canvas.width = deviceSize(artW, scale, dpr);
+  const wide = cell * (FACINGS.length + 1) - GAP;
+  canvas.width = deviceSize(wide, scale, dpr);
   canvas.height = deviceSize(FIGURE2_H, scale, dpr);
   canvas.style.width = `${canvas.width / dpr}px`;
   canvas.style.height = `${canvas.height / dpr}px`;
@@ -63,7 +63,6 @@ export function walkPreview(
     const key = `${time()} ${walkFrame} ${idleFrame}`;
     if (key === last) return;
     last = key;
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const sprites = [
       ...FACINGS.map((f) => who.walk(time(), f, walkFrame)),
@@ -107,8 +106,8 @@ export function strikePreview(
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
   const cell = FIGURE2_W + GAP;
-  const artW = cell * FACINGS.length - GAP;
-  canvas.width = deviceSize(artW, scale, dpr);
+  const wide = cell * FACINGS.length - GAP;
+  canvas.width = deviceSize(wide, scale, dpr);
   canvas.height = deviceSize(FIGURE2_H, scale, dpr);
   canvas.style.width = `${canvas.width / dpr}px`;
   canvas.style.height = `${canvas.height / dpr}px`;
@@ -124,7 +123,6 @@ export function strikePreview(
     const key = `${time()} ${frame}`;
     if (key === last) return;
     last = key;
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     FACINGS.forEach((f, i) => {
       const s = strike(time(), f, frame);
@@ -163,8 +161,8 @@ export function activityPreview(
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
   // The hero at the left, the prop to the right of the anchor.
-  const artW = 96;
-  canvas.width = deviceSize(artW, scale, dpr);
+  const wide = 96;
+  canvas.width = deviceSize(wide, scale, dpr);
   canvas.height = deviceSize(FIGURE2_H, scale, dpr);
   canvas.style.width = `${canvas.width / dpr}px`;
   canvas.style.height = `${canvas.height / dpr}px`;
@@ -177,7 +175,6 @@ export function activityPreview(
     const key = `${time()} ${f}`;
     if (key === last) return;
     last = key;
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const p = prop(time());
     const drawProp = () => {
@@ -186,8 +183,8 @@ export function activityPreview(
           p.canvas,
           p.x * scale,
           p.y * scale,
-          p.canvas.width * scale,
-          p.canvas.height * scale,
+          artW(p.canvas) * scale,
+          artH(p.canvas) * scale,
         );
     };
     if (p && !p.front) drawProp();

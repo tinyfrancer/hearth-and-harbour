@@ -19,7 +19,7 @@ import { EDGE2 } from '../../src/art/figure2/edges';
 import { CARRY } from '../../src/art/figure2/carry';
 import { isMat, matOf, stepOf, type TGrid } from '../../src/art/town2/cells';
 import { DAY2, DUSK2, type Mat } from '../../src/art/town2/ramps';
-import { DAY, DUSK } from '../../src/art/palette';
+import { DAY } from '../../src/art/palette';
 import { FOE2_IDS, FOE2_POSES, FOE2_SIZES, TIER2_MONSTER2_IDS } from '../../src/art/dungeonArt2';
 import { foe2Frame, foe2Frames } from '../../src/art/dungeon2/cast2';
 import { measureFoe2 } from '../../src/art/dungeon2/sizes';
@@ -168,14 +168,11 @@ describe('salt-iron, tier 2’s metal', () => {
   });
 
   it('is the same metal on the icons as on the figures', () => {
-    for (const [pal, pal2] of [
-      [DAY, DAY2],
-      [DUSK, DUSK2],
-    ] as const)
-      for (let s = 1; s <= 4; s++)
-        expect(pal.colours[`saltiron${s}` as 'saltiron1'], `${pal.name} ${s}`).toBe(
-          pal2.colours.saltiron[s - 1],
-        );
+    // An icon has a step more than a figure's four inks: one between its light and its shade.
+    const inks = [0, 1, 3, 4].map((s) => DAY2.colours.saltiron[s]);
+    expect(([1, 2, 4, 5] as const).map((s) => DAY.colours[`saltiron${s}`])).toEqual(inks);
+    expect(deltaE(DAY.colours.saltiron3, DAY.colours.saltiron2)).toBeGreaterThan(5);
+    expect(deltaE(DAY.colours.saltiron3, DAY.colours.saltiron4)).toBeGreaterThan(5);
   });
 });
 

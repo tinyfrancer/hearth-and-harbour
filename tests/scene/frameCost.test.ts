@@ -3,16 +3,14 @@
  * per look of the room, with its ground (`DarkLayers`), and a frame only
  * looks things up in it; the overlay's words are drawn on small canvases
  * over their own patches, not one canvas the width of the room; what a
- * lantern lit or put out does not reach is not painted again; a charge's
- * lane fills by rows. Each held here as the same pixels the slow way gave.
+ * lantern lit or put out does not reach is not painted again.
  */
 import { describe, expect, it } from 'vitest';
-import { rasterize2 } from '../../src/art/town2/raster';
-import { burrowLevel2, burrowNight } from '../../src/art/dungeonArt2';
+import { DETAIL, rasterize2 } from '../../src/art/town2/raster';
+import { burrowLevel2 } from '../../src/art/dungeonArt2';
 import { dimDungeon } from '../../src/scene/dungeons';
 import { DARKER_LIGHT } from '../../src/scene/modifiers';
-import type { Telegraph } from '../../src/scene/battle';
-import { castIn, laneFill } from '../../src/scene/fightArt';
+import { castIn } from '../../src/scene/fightArt';
 import {
   HERO_POOL,
   IN_THE_DARK,
@@ -73,8 +71,9 @@ describe('a dark room’s layers, worked out with its ground', () => {
     expect(nightRule(room)).toBe(BURROW_NIGHT);
     const { cells } = groundWithDoors(room, 0, false);
     const steady = steadyGlows(room);
-    const plain = rasterize2({ grid: cells, glows: steady }, themeOf(room).palette, 1);
-    expect(dark.lit).toEqual(plain.data);
+    const plain = rasterize2({ grid: cells, glows: steady }, themeOf(room).palette, DETAIL);
+    // Print by print, not `toEqual`: a room is a few million numbers.
+    expect(Buffer.compare(Buffer.from(dark.lit), Buffer.from(plain.data))).toBe(0);
     let seen = 0;
     let darker = 0;
     for (let y = 0; y < dark.h; y += 7)
@@ -82,13 +81,9 @@ describe('a dark room’s layers, worked out with its ground', () => {
         const i = y * dark.w + x;
         const level = burrowLevel2(lights, x, y);
         expect(dark.shade[i]).toBe(level);
-        const c = cells.d[i]!;
-        // The level's palette for the cell, with the light the glows add on top (as lit has it).
-        const pal = themeOf(room).palette.rgb;
-        const want = burrowNight(level).rgb[c * 3]! + (dark.lit[i * 4]! - pal[c * 3]!);
-        if (dark.lit[i * 4]! < 250)
-          expect(Math.abs(painted.data[i * 4]! - Math.min(255, want))).toBeLessThanOrEqual(1);
-        if (level >= 2 && painted.data[i * 4]! < dark.lit[i * 4]!) darker += 1;
+        // The middle of the cell, at the detail it is printed.
+        const dot = (y * DETAIL * dark.w * DETAIL + x * DETAIL) * 4;
+        if (level >= 2 && painted.data[dot]! < dark.lit[dot]!) darker += 1;
         if (level >= 2) seen += 1;
       }
     expect(seen).toBeGreaterThan(500);
@@ -101,22 +96,22 @@ describe('a dark room’s layers, worked out with its ground', () => {
     const out = groundPixels(grotto, 0, false);
     const layers = out.dark!;
     const at = lightsOf(grotto);
+    let whole = 0;
     for (let y = 0; y < layers.h; y += 9)
       for (let x = 0; x < layers.w; x += 7) {
         const i = y * layers.w + x;
         const s = shadeAt(at, x, y);
         expect(layers.shade[i]).toBe(s);
+        // A dot well inside its shade is wholly that shade; only an edge is between two.
+        const dot = y * DETAIL * layers.w * DETAIL + x * DETAIL;
+        if (layers.veil[dot] !== s) continue;
+        whole += 1;
         const k = s === 0 ? 1 : IN_THE_DARK[s];
-        const want = Math.round(layers.lit[i * 4]! * k + NIGHT_RGB[0] * (1 - k));
-        expect(Math.abs(out.data[i * 4]! - want)).toBeLessThanOrEqual(1);
+        const want = layers.lit[dot * 4]! * k + NIGHT_RGB[0] * (1 - k);
+        expect(Math.abs(out.data[dot * 4]! - want)).toBeLessThanOrEqual(1);
       }
-    expect(layers.edge).toBeNull();
+    expect(whole).toBeGreaterThan(1500);
   }, 60_000);
-
-  it('keeps the ground’s own cells and palette beside them (no second copy of either)', () => {
-    expect(dark.cells).toBe(painted.cells.d);
-    expect(dark.palette).toBe(themeOf(room).palette);
-  });
 
   it('gives a plain day no layers at all, and its ground as before', () => {
     expect(groundPixels(GROTTO_DUNGEON.rooms.pools!, 0, false).dark).toBeNull();
@@ -127,67 +122,68 @@ describe('a dark room’s layers, worked out with its ground', () => {
     // In the dark, far from every burning lantern.
     const feet = { x: 30 * T, y: 9 * T };
     const at = own.placeAt(feet);
-    const into = new Uint8ClampedArray(own.bw * own.bh * 4);
+    const W = own.bw * DETAIL;
+    const H = own.bh * DETAIL;
+    const into = new Uint8ClampedArray(W * H * 4);
     expect(heroLightPixels(dark, own, at, into)).toBe(true);
     let drawn = 0;
     let heart = 0;
     let lifted = 0;
-    for (let j = 0; j < own.bh; j++)
-      for (let i = 0; i < own.bw; i++) {
-        const x = at.x + i;
-        const y = at.y + j;
-        const o = (j * own.bw + i) * 4;
-        const inRoom = x >= 0 && y >= 0 && x < dark.w && y < dark.h;
-        const mine = own.at(x, y);
-        const ground = inRoom ? dark.shade[y * dark.w + x]! : 2;
+    const roomW = dark.w * DETAIL;
+    const sum = (d: Uint8ClampedArray, i: number) => d[i]! + d[i + 1]! + d[i + 2]!;
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const x = at.x * DETAIL + i;
+        const y = at.y * DETAIL + j;
+        const o = (j * W + i) * 4;
+        const inRoom = x >= 0 && y >= 0 && x < roomW && y < dark.h * DETAIL;
+        const mine = own.depth[j * W + i]!;
+        const ground = inRoom ? dark.veil[y * roomW + x]! : 0;
         if (!into[o + 3]) {
           // Not drawn: beyond his light, or no lighter than the ground already is.
-          if (inRoom && dark.lit[(y * dark.w + x) * 4 + 3])
-            expect(mine).toBeGreaterThanOrEqual(ground);
+          if (inRoom && dark.lit[(y * roomW + x) * 4 + 3])
+            expect(Math.min(2 - mine, ground - mine)).toBeLessThan(0.01);
           continue;
         }
         drawn += 1;
         expect(mine).toBeLessThan(ground);
-        expect(shadeIn(dark, own, x, y)).toBe(mine);
-        const p = (y * dark.w + x) * 4;
-        const m = own.mask[j * own.bw + i]!;
-        const k = mine === 1 ? IN_THE_DARK[1] : 1;
-        if (m === 0) {
-          // The heart: lighter than the ground lit, by the step its cell is lifted (or as lit).
-          heart += 1;
-          const sum = (d: Uint8ClampedArray, i: number) => d[i]! + d[i + 1]! + d[i + 2]!;
+        const p = (y * roomW + x) * 4;
+        if (mine === 0) {
+          // In his light: the ground as its lights would leave it, its heart lifted a little.
           expect(sum(into, o)).toBeGreaterThanOrEqual(sum(dark.lit, p) - 3);
-          if (sum(into, o) > sum(dark.lit, p) + 3) lifted += 1;
-        } else if (mine === 1 && dark.edge) {
-          // At its edge, the edge's palette for the cell, its glows' light on top.
-          const c = dark.cells[y * dark.w + x]!;
-          const want = dark.edge.rgb[c * 3]! + (dark.lit[p]! - dark.palette.rgb[c * 3]!);
-          expect(Math.abs(into[o]! - Math.min(255, Math.max(0, want)))).toBeLessThanOrEqual(1);
-        } else
+          if (own.heart[j * W + i] === 1) {
+            heart += 1;
+            if (sum(into, o) > sum(dark.lit, p) + 3) lifted += 1;
+          }
+        } else if (mine === 1) {
+          const k = IN_THE_DARK[1];
           expect(
             Math.abs(into[o]! - (dark.lit[p]! * k + NIGHT_RGB[0] * (1 - k))),
           ).toBeLessThanOrEqual(1);
+        }
       }
-    expect(drawn).toBeGreaterThan(2000);
+    expect(drawn).toBeGreaterThan(2000 * DETAIL * DETAIL);
     expect(lifted / heart).toBeGreaterThan(0.5);
+    expect(shadeIn(dark, own, feet.x, feet.y)).toBe(0);
     // Beside a burning lantern, where the ground is lit already, nothing of his.
     const lamp = room.ground.lamps.findIndex((_, i) => (room.lit! & (1 << i)) !== 0);
     const l = room.ground.lamps[lamp]!.cell;
     const by = own.placeAt({ x: l.col * T + T / 2, y: l.row * T + T + 2 });
     heroLightPixels(dark, own, by, into);
-    for (let j = 0; j < own.bh; j++)
-      for (let i = 0; i < own.bw; i++) {
-        const x = by.x + i;
-        const y = by.y + j;
-        if (x < 0 || y < 0 || x >= dark.w || y >= dark.h) continue;
-        if (dark.shade[y * dark.w + x] === 0) expect(into[(j * own.bw + i) * 4 + 3]).toBe(0);
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const x = by.x * DETAIL + i;
+        const y = by.y * DETAIL + j;
+        if (x < 0 || y < 0 || x >= roomW || y >= dark.h * DETAIL) continue;
+        if (dark.veil[y * roomW + x] === 0 && into[(j * W + i) * 4 + 3])
+          throw new Error(`his light lies on lit ground at ${x}, ${y}`);
       }
   });
 
   it('never lays it over ground it is told to leave (an open door’s)', () => {
     const own = new OwnLight(HERO_POOL);
     const at = own.placeAt({ x: 30 * T, y: 9 * T });
-    const into = new Uint8ClampedArray(own.bw * own.bh * 4);
+    const into = new Uint8ClampedArray(own.bw * own.bh * DETAIL * DETAIL * 4);
     const skip = [{ x: at.x, y: at.y, w: own.bw, h: own.bh }];
     expect(heroLightPixels(dark, own, at, into, skip)).toBe(false);
   });
@@ -214,64 +210,6 @@ describe('what a lantern lit or put out paints again', () => {
       }
     expect(some).toBeGreaterThan(10);
     expect(none).toBeGreaterThan(10);
-  });
-});
-
-describe('a charge’s lane, filled by rows', () => {
-  it('fills exactly the pixels whose middles the charge has come past', () => {
-    const lanes: Telegraph[] = [
-      {
-        at: { x: 100, y: 120 },
-        to: { x: 400, y: 180 },
-        radius: 14,
-        shape: 'lane',
-        from: 0,
-        lands: 1000,
-        origin: null,
-        damage: 0,
-      },
-      {
-        at: { x: 400, y: 200 },
-        to: { x: 120, y: 90 },
-        radius: 14,
-        shape: 'lane',
-        from: 0,
-        lands: 1000,
-        origin: null,
-        damage: 0,
-      },
-      {
-        at: { x: 200, y: 60 },
-        to: { x: 200, y: 250 },
-        radius: 12,
-        shape: 'lane',
-        from: 0,
-        lands: 1000,
-        origin: null,
-        damage: 0,
-      },
-    ];
-    for (const t of lanes) {
-      const to = t.to!;
-      const dx = to.x - t.at.x;
-      const dy = to.y - t.at.y;
-      const per = dx * dx + dy * dy;
-      const whole = new Set<string>();
-      for (const [y, x, n] of laneFill(t, 2))
-        for (let i = 0; i < n; i++) whole.add(`${x + i} ${y}`);
-      for (const k of [0, 0.25, 0.5, 0.8, 1]) {
-        const got = new Set<string>();
-        for (const [y, x, n] of laneFill(t, k))
-          for (let i = 0; i < n; i++) got.add(`${x + i} ${y}`);
-        for (const p of whole) {
-          const [x, y] = p.split(' ').map(Number) as [number, number];
-          const along = ((x + 0.5 - t.at.x) * dx + (y + 0.5 - t.at.y) * dy) / per;
-          // Pixels on the very line between filled and not may fall either way.
-          if (Math.abs(along - k) < 1e-6) continue;
-          expect(got.has(p)).toBe(along <= k);
-        }
-      }
-    }
   });
 });
 

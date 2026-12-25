@@ -14,12 +14,13 @@
  */
 import type { Palette } from '../art/palette';
 import { rasterize, type Picture } from '../art/raster';
+import { DETAIL, artH, artW } from '../art/town2/raster';
 import type { Box } from './things';
 import type { Point } from './tileMap';
 
 /**
- * Each picture becomes pixels once per palette, one canvas pixel per art
- * pixel, and is then copied at the scene's scale every frame. Kept for the
+ * Each picture is printed once per palette, `DETAIL` dots an art pixel, and
+ * is then copied at the scene's scale every frame. Kept for the
  * page's life, so coming back to a scene does not paint it again.
  */
 const painted = new WeakMap<Picture, Map<Palette['name'], HTMLCanvasElement | null>>();
@@ -40,24 +41,22 @@ export function canvasOf(pic: Picture, palette: Palette): HTMLCanvasElement | nu
 function paint(pic: Picture, palette: Palette): HTMLCanvasElement | null {
   if (typeof ImageData === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = pic.grid.w;
-  canvas.height = pic.grid.h;
+  canvas.width = pic.grid.w * DETAIL;
+  canvas.height = pic.grid.h * DETAIL;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const image = rasterize(pic, palette, 1);
-  // A light around a standing thing also lights the empty pixels about it (a
-  // halo). The same light is already on the ground beneath, so the halo is
-  // dropped here rather than added twice.
-  pic.grid.d.forEach((cell, i) => {
-    if (!cell) image.data[i * 4 + 3] = 0;
-  });
+  // A light around a standing thing would also light the bare paper about it (a
+  // halo). The same light is already on the ground beneath, so it is left off
+  // here rather than laid twice.
+  const image = rasterize(pic, palette, DETAIL, false);
   ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width), 0, 0);
   return canvas;
 }
 
 /**
- * Pixels ready to copy: a canvas, or a bitmap a worker painted (the C-scale
+ * A print ready to copy: a canvas, or a bitmap a worker printed (the C-scale
  * town's, made off the main thread so showing them costs a frame nothing).
+ * Always `DETAIL` dots an art pixel; its size in the scene is `artW`, `artH`.
  */
 export type Image = HTMLCanvasElement | ImageBitmap;
 
@@ -75,7 +74,7 @@ export interface Standing extends Placed {
 
 /** The box a placed image covers, in art pixels. */
 export function boxOf(p: Placed): Box {
-  return { x: p.x, y: p.y, w: p.image.width, h: p.image.height };
+  return { x: p.x, y: p.y, w: artW(p.image), h: artH(p.image) };
 }
 
 /**
@@ -108,7 +107,8 @@ export function compose(
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(ground, 0, 0);
-  for (const s of [...standing].sort((a, b) => a.base - b.base)) ctx.drawImage(s.image, s.x, s.y);
+  for (const s of [...standing].sort((a, b) => a.base - b.base))
+    ctx.drawImage(s.image, s.x * DETAIL, s.y * DETAIL);
   return canvas;
 }
 
@@ -184,19 +184,20 @@ export function drawFrame(ctx: CanvasRenderingContext2D, frame: Frame, patch: Bo
   const { scale, camera, still } = frame;
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, -camera.x * scale, -camera.y * scale);
-  ctx.imageSmoothingEnabled = false;
+  // A print is copied dot for dot where the canvas has its dots, and smoothed where it does not.
+  ctx.imageSmoothingEnabled = scale !== DETAIL;
   ctx.beginPath();
   ctx.rect(patch.x, patch.y, patch.w, patch.h);
   ctx.clip();
   const x0 = Math.max(0, patch.x);
   const y0 = Math.max(0, patch.y);
-  const x1 = Math.min(still.width, patch.x + patch.w);
-  const y1 = Math.min(still.height, patch.y + patch.h);
+  const x1 = Math.min(artW(still), patch.x + patch.w);
+  const y1 = Math.min(artH(still), patch.y + patch.h);
   if (x0 > patch.x || y0 > patch.y || x1 < patch.x + patch.w || y1 < patch.y + patch.h) {
     ctx.fillStyle = frame.backdrop;
     ctx.fillRect(patch.x, patch.y, patch.w, patch.h);
   }
-  if (x1 > x0 && y1 > y0) ctx.drawImage(still, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  if (x1 > x0 && y1 > y0) copy(ctx, still, 0, 0, x0, y0, x1, y1);
   for (const p of frame.underfoot) within(ctx, p, patch);
   if (frame.target && overlaps(markerBox(frame.target), patch))
     drawTarget(ctx, frame.target, frame.marker);
@@ -252,20 +253,48 @@ function within2(a: Box, b: Box): Box {
 function within(ctx: CanvasRenderingContext2D, p: Placed, clip: Box): void {
   const x0 = Math.max(p.x, clip.x);
   const y0 = Math.max(p.y, clip.y);
-  const x1 = Math.min(p.x + p.image.width, clip.x + clip.w);
-  const y1 = Math.min(p.y + p.image.height, clip.y + clip.h);
+  const x1 = Math.min(p.x + artW(p.image), clip.x + clip.w);
+  const y1 = Math.min(p.y + artH(p.image), clip.y + clip.h);
   if (x1 <= x0 || y1 <= y0) return;
-  ctx.drawImage(p.image, x0 - p.x, y0 - p.y, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  copy(ctx, p.image, p.x, p.y, x0, y0, x1, y1);
 }
 
-/** A small cross on the ground where the walk ends. */
+/** Copies the part of an image laid at (x, y) that falls in a box of the scene. */
+function copy(
+  ctx: CanvasRenderingContext2D,
+  image: Image,
+  x: number,
+  y: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+): void {
+  const w = x1 - x0;
+  const h = y1 - y0;
+  ctx.drawImage(image, (x0 - x) * DETAIL, (y0 - y) * DETAIL, w * DETAIL, h * DETAIL, x0, y0, w, h);
+}
+
+/** Lays a whole image with its corner at (x, y), at its size in art pixels. */
+export function lay(ctx: CanvasRenderingContext2D, image: Image, x: number, y: number): void {
+  ctx.drawImage(image, x, y, artW(image), artH(image));
+}
+
+/** Where the walk ends: a small cut diamond on the ground, inked round. */
 function drawTarget(ctx: CanvasRenderingContext2D, at: Point, colours: Frame['marker']): void {
-  const x = Math.round(at.x);
-  const y = Math.round(at.y);
-  ctx.fillStyle = colours.ink;
-  ctx.fillRect(x - 3, y - 1, 7, 3);
-  ctx.fillRect(x - 1, y - 3, 3, 7);
-  ctx.fillStyle = colours.light;
-  ctx.fillRect(x - 2, y, 5, 1);
-  ctx.fillRect(x, y - 2, 1, 5);
+  const x = Math.round(at.x) + 0.5;
+  const y = Math.round(at.y) + 0.5;
+  for (const [r, ink] of [
+    [3.5, colours.ink],
+    [2.1, colours.light],
+  ] as const) {
+    ctx.fillStyle = ink;
+    ctx.beginPath();
+    ctx.moveTo(x - r, y);
+    ctx.lineTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.closePath();
+    ctx.fill();
+  }
 }

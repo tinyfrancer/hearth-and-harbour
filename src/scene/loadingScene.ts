@@ -20,10 +20,11 @@
  */
 import { cell, darker, tgrid, type Picture2, type TGrid } from '../art/town2/cells';
 import { town2Piece } from '../art/town2/pieces';
-import { rasterize2 } from '../art/town2/raster';
+import { DETAIL, artH, rasterize2 } from '../art/town2/raster';
 import { h } from '../ui/dom';
 import type { TimeOfDay } from './daylight';
 import type { Size } from './camera';
+import { lay } from './draw';
 import { sceneScale } from './scale';
 import { TOWN2_SCENE } from './town2Place';
 import { palette2 } from './town2Paint';
@@ -221,22 +222,22 @@ function cargoOf(time: TimeOfDay): HTMLCanvasElement | null {
   const crate = canvasOf(town2Piece('crate').picture, time);
   if (!barrel || !crate) return null;
   const canvas = document.createElement('canvas');
-  canvas.width = barrel.width + crate.width + 2;
+  canvas.width = barrel.width + crate.width + 2 * DETAIL;
   canvas.height = Math.max(barrel.height, crate.height);
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.drawImage(crate, 0, canvas.height - crate.height);
-  ctx.drawImage(barrel, crate.width + 2, canvas.height - barrel.height);
+  ctx.drawImage(barrel, crate.width + 2 * DETAIL, canvas.height - barrel.height);
   return canvas;
 }
 
-/** A picture on a canvas of its own, one pixel per art pixel; null where nothing can be drawn. */
+/** A picture on a canvas of its own, `DETAIL` dots an art pixel; null where nothing can be drawn. */
 function canvasOf(pic: Picture2, time: TimeOfDay): HTMLCanvasElement | null {
   if (typeof ImageData === 'undefined' || typeof document === 'undefined') return null;
-  const image = rasterize2(pic, palette2(time), 1);
+  const image = rasterize2(pic, palette2(time), DETAIL, { halo: false });
   const canvas = document.createElement('canvas');
-  canvas.width = pic.grid.w;
-  canvas.height = pic.grid.h;
+  canvas.width = image.width;
+  canvas.height = image.height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width), 0, 0);
@@ -258,8 +259,8 @@ export function loadingScene(
   const scale = cardScale(dpr, screen);
   const shownW = cardView(scale, dpr, screen);
   const left = CARD_W - shownW;
-  canvas.width = shownW;
-  canvas.height = CARD_H;
+  canvas.width = shownW * DETAIL;
+  canvas.height = CARD_H * DETAIL;
   canvas.style.width = `${(shownW * scale) / dpr}px`;
   canvas.style.height = `${(CARD_H * scale) / dpr}px`;
   // The card as wide as its picture and its edges, where that is wider than a phone's card.
@@ -304,8 +305,8 @@ export function loadingScene(
     shown = key;
     if (ctx === undefined) {
       ctx = typeof ImageData === 'undefined' ? null : canvas.getContext('2d');
-      // Drawn in the harbour's own pixels, its cut-off left out of the canvas.
-      ctx?.translate(-left, 0);
+      // Drawn in art pixels, the harbour's cut-off left out of the canvas.
+      ctx?.setTransform(DETAIL, 0, 0, DETAIL, -left * DETAIL, 0);
     }
     if (!ctx) return;
     // The art lane's own boat, gull and buoy, and the quay's cargo, drawn once.
@@ -332,22 +333,22 @@ export function loadingScene(
         ),
       );
     const sea = water.get(seaKey);
-    if (sea) ctx.drawImage(sea, 0, 0);
-    if (cargo) ctx.drawImage(cargo, QUAY_X + 6, QUAY_TOP - cargo.height + 2);
+    if (sea) lay(ctx, sea, 0, 0);
+    if (cargo) lay(ctx, cargo, QUAY_X + 6, QUAY_TOP - artH(cargo) + 2);
     if (buoy) {
       // Riding the swell, half a beat behind the boat.
       const ride = phase === 1 || phase === 2 ? 1 : 0;
-      ctx.drawImage(buoy, BUOY.x, BUOY.y - buoy.height + ride);
+      lay(ctx, buoy, BUOY.x, BUOY.y - artH(buoy) + ride);
     }
     if (gull) {
       const a = (beat % 30) / 30;
       const gx = Math.round(left + 40 + (QUAY_X - left - 80) * a);
       const gy = Math.round(10 + 5 * Math.sin(a * Math.PI * 4));
-      ctx.drawImage(gull, gx, gy);
+      lay(ctx, gull, gx, gy);
     }
     if (boat) {
       const bob = beat % 2;
-      ctx.drawImage(boat, bx, by + bob);
+      lay(ctx, boat, bx, by + bob);
     }
   };
   update(0, 0);

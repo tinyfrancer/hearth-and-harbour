@@ -3,6 +3,7 @@ import { STRIKE2_FRAMES, STRIKE2_HIT_FRAME, WALK2_STRIDE } from '../../src/art/c
 import { DEFAULT_LOOK as DEFAULT_LOOK2 } from '../../src/art/character';
 import { POSES2, STRIKE_POSES2, heroFigure2, poseKey } from '../../src/scene/figures2';
 import { foeFrames2 } from '../../src/art/dungeonArt2';
+import { DETAIL } from '../../src/art/town2/raster';
 import { TICK_MS, advanceBattle, type Foe, type Telegraph } from '../../src/scene/battle';
 import { GROTTO_CAST } from '../../src/scene/cast';
 import { advanceRun, placeOf, type Run } from '../../src/scene/dungeon';
@@ -22,33 +23,8 @@ import {
 } from '../../src/scene/fightArt';
 import { foeKind } from '../../src/scene/foes';
 import { perchLift, propsOf, roomLook } from '../../src/scene/grottoArt';
+import { blank, counting } from './countingCtx';
 import { begin, decide, GROTTO_DUNGEON, prepared } from './grottoBot';
-
-/** A canvas that only counts the pixels filled through it, by colour. */
-function counting(): { ctx: CanvasRenderingContext2D; filled: Map<string, Set<string>> } {
-  const filled = new Map<string, Set<string>>();
-  let colour = '';
-  const ctx = new Proxy(
-    {},
-    {
-      get(_t, k) {
-        if (k === 'fillRect')
-          return (x: number, y: number, w: number, h: number) => {
-            const set = filled.get(colour) ?? new Set<string>();
-            for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) set.add(`${x + i} ${y + j}`);
-            filled.set(colour, set);
-          };
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set(_t, k, v) {
-        if (k === 'fillStyle') colour = String(v);
-        return true;
-      },
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return { ctx, filled };
-}
 
 const cove = GROTTO_DUNGEON.rooms.cove!;
 
@@ -215,7 +191,7 @@ describe('who stands how', () => {
     const standing = fig.pixels({ walking: false, facing: 'right', frame: 0 }, 'day', []).data;
     for (const pose of STRIKE_POSES2) {
       const px = fig.pixels(pose, 'day', []);
-      expect([px.w, px.h]).toEqual([fig.w, fig.h]);
+      expect([px.w, px.h]).toEqual([fig.w * DETAIL, fig.h * DETAIL]);
       if (pose.frame === STRIKE2_HIT_FRAME && pose.facing === 'right')
         expect(px.data).not.toEqual(standing);
     }
@@ -234,7 +210,7 @@ describe('drawing and the dice', () => {
         r = decide(r);
         r = advanceRun(GROTTO_DUNGEON, r, r.play, TICK_MS);
         if (draw && r.room === 'pools') {
-          const { ctx } = counting();
+          const ctx = blank();
           const extra = fightExtra(GROTTO_DUNGEON, r, look, art);
           extra.ground?.(ctx, {} as never);
           extra.over?.(ctx, {} as never);

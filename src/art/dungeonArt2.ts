@@ -30,10 +30,11 @@ import {
   NIGHT,
   NIGHT_EXEMPT,
   nightRgb,
+  underSea,
   type CavePalette,
 } from './dungeon2/cave';
 import { DUNGEON2_THEMES, isDungeon2Theme, type Dungeon2Theme } from './dungeon2/theme';
-import { lightGround2 } from './dungeon2/light';
+import { lightGround2, poolRag } from './dungeon2/light';
 import { burrowFungusGlows } from './dungeon2/burrow';
 import {
   BURROW_PROPS,
@@ -109,6 +110,7 @@ export {
   NIGHT,
   NIGHT_EXEMPT,
   nightRgb,
+  underSea,
   CAVE_DAY,
   CAVE_DUSK,
   CAVE_TIDEPOOL,
@@ -141,7 +143,7 @@ export {
   flicker2,
   lightAt,
 } from './dungeon2/light';
-export { lightGround2 };
+export { lightGround2, poolRag };
 
 /**
  * B20: the Burrow's props, by id (also in `PROP2_IDS`): the lantern on a post

@@ -23,11 +23,11 @@ export function titleGallery(): { button: HTMLElement; section: HTMLElement } {
   const section = el('div', 'gallery-title');
   section.id = 'title-scene';
   section.append(
-    el('h3', 'gallery-subhead', 'The title screen (B14): the harbour at dusk'),
+    el('h3', 'gallery-subhead', 'The title screen: the harbour as the sun goes down'),
     el(
       'p',
       'gallery-caption muted',
-      'The town across the water as the lamps come on, at three phone sizes, moving as it will (water, smoke, lamps, stars, clouds, gulls, the flag, the buoy). The dashed box is where the menu may put its button and version line.',
+      'One block printed at three phone sizes, moving as it will (the light on the water, smoke, windows, gulls, a boat). The dashed box is where the menu may put its button and version line.',
     ),
   );
   const body = el('div', 'gallery-title-body');

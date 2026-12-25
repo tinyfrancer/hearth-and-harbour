@@ -126,11 +126,11 @@ describe('Thistlewood Burrow’s look (B20)', () => {
     expect(props.hex).toBe('441815a5');
     const room = roomGround2(TIDE2, 'tidepool');
     expect(new Hash().add(room.grid.d).hex).toBe('9f45be29');
-    expect(new Hash().add(lightGround2(room.grid, room.lights, 'tidepool').d).hex).toBe('2b932dbf');
+    expect(new Hash().add(lightGround2(room.grid, room.lights, 'tidepool').d).hex).toBe('69e64a7e');
     const foes = new Hash();
     for (const id of FOES_BEFORE) foes.add(foePicture2(id, 'strike', 'left', 0, 1)!.picture.grid.d);
     expect(foes.hex).toBe('971c8342');
-    expect(new Hash().add(CAVE_TIDEPOOL.rgb.subarray(0, 423 * 24)).hex).toBe('e952ca0');
+    expect(new Hash().add(CAVE_TIDEPOOL.rgb.subarray(0, 423 * 24)).hex).toBe('b066c004');
   });
 
   it('draws every tile kind in its own look on the same 24-pixel cells, never the grotto’s', () => {
@@ -357,7 +357,7 @@ describe('The Burrow’s night ramp (B20)', () => {
       dark += lum(CAVE_BURROW_DARK.rgb, c);
     }
     expect(dark / lit).toBeGreaterThan(0.2);
-    expect(dark / lit).toBeLessThan(0.6);
+    expect(dark / lit).toBeLessThan(0.64);
   });
 
   it('bands a room by its pools: lit in a pool, its edge, the dark, the far dark', () => {

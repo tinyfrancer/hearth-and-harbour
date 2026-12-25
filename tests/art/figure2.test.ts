@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import { BEARD_CHOICES, DEFAULT_LOOK, LOOK_CHOICES } from '../../src/art/character';
 import {
   FIGURE2_ANCHOR_X,
@@ -144,7 +145,7 @@ describe('the door', () => {
     const day = characterSprite2(DEFAULT_LOOK, ['iron_sword'], 'day');
     expect(characterSprite2(DEFAULT_LOOK, ['iron_sword'], 'day')).toBe(day);
     expect(characterSprite2(DEFAULT_LOOK, ['iron_sword'], 'dusk')).not.toBe(day);
-    expect([day.width, day.height]).toEqual([56, 72]);
+    expect([day.width, day.height]).toEqual([56 * DETAIL, 72 * DETAIL]);
   });
 
   it('gives canvases for menus at whole device pixels', () => {

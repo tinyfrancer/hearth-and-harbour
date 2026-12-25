@@ -2,7 +2,7 @@ import { h } from './dom';
 import { formatDuration } from './format';
 
 /**
- * The title screen (Cody chose "the harbour at dusk"; lane B draws it behind
+ * The title screen (Cody chose "the harbour at dusk"; the art lane draws it behind
  * `titleScene` in src/art/title.ts): the first thing on every cold start,
  * and a menu entry away. With no game, "Tap to begin" leads to making a
  * character; with one, "Continue" says whose game and how long it has been
@@ -119,7 +119,9 @@ export function titleScreen({ name, awayMs, now, go }: TitleOptions): TitleScree
   };
   const resized = (): void => build();
 
-  void import('../art/title').then((art) => {
+  void import('../art/title').then(async (art) => {
+    // The picture draws the name in the menus' own face: once it is in, or soon after.
+    await art.titleReady();
     if (gone) return;
     make = art.titleScene;
     frameMs = art.TITLE_FRAME_MS;

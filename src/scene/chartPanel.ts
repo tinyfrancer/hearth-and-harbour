@@ -14,6 +14,8 @@
  * the map's own; the buttons are only where a thumb lands. Plain DOM over
  * the town; no browser dialogs.
  */
+import { artH, artW } from '../art/town2/raster';
+import { lay as layImage } from './draw';
 import { combatLevel } from '../core/bounty';
 import type { Content } from '../core/content';
 import type { GameState } from '../core/state';
@@ -145,14 +147,13 @@ function pieceCanvas(piece: ChartPiece | null, dpr: number): HTMLCanvasElement |
   if (!piece) return null;
   const k = Math.max(1, Math.round(dpr));
   const c = document.createElement('canvas');
-  c.width = piece.canvas.width * k;
-  c.height = piece.canvas.height * k;
-  c.style.width = `${(piece.canvas.width * k) / dpr}px`;
-  c.style.height = `${(piece.canvas.height * k) / dpr}px`;
+  c.width = artW(piece.canvas) * k;
+  c.height = artH(piece.canvas) * k;
+  c.style.width = `${c.width / dpr}px`;
+  c.style.height = `${c.height / dpr}px`;
   c.setAttribute('aria-hidden', 'true');
   const ctx = c.getContext('2d');
   if (!ctx) return null;
-  ctx.imageSmoothingEnabled = false;
   ctx.drawImage(piece.canvas, 0, 0, c.width, c.height);
   return c;
 }
@@ -481,7 +482,7 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
   /** How much of the route was last drawn: drawn again only when it moves. */
   let drawn = -1;
   const lay = (c: CanvasRenderingContext2D, p: ChartPiece | null, at: Point): void => {
-    if (p) c.drawImage(p.canvas, Math.round(at.x - p.anchor.x), Math.round(at.y - p.anchor.y));
+    if (p) layImage(c, p.canvas, Math.round(at.x - p.anchor.x), Math.round(at.y - p.anchor.y));
   };
   const drawMarks = (shown: number): void => {
     const l = list.find((x) => x.id === chosen);
@@ -503,7 +504,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
     c.clearRect(0, 0, marks.width, marks.height);
     const s = k * dpr;
     c.setTransform(s, 0, 0, s, 0, 0);
-    c.imageSmoothingEnabled = false;
     const dot = chartDot();
     for (const p of dots.slice(0, n)) lay(c, dot, p);
     // The boat at the route's head, rowing towards the landing, and stopping short of it:

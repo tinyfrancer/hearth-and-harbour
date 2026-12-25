@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import { isMat, stepOf } from '../../src/art/town2/cells';
 import { town2Piece } from '../../src/art/town2/pieces';
 import {
@@ -113,9 +114,9 @@ describe('the loading scene', () => {
       expect(CARD_W - w).toBeLessThan(QUAY_X - 120);
       expect(boatX(0, 135, CARD_W - w) + 135).toBeLessThan(CARD_W - w + 40);
     }
-    // Built at that grain: its canvas is the cut width (jsdom is 1x).
+    // Its canvas is the cut width, at the prints' own detail (jsdom is 1x).
     const card = loadingScene('day', phone);
     const canvas = card.el.querySelector('canvas')!;
-    expect(canvas.width).toBe(cardView(cardScale(1, phone), 1, phone));
+    expect(canvas.width).toBe(cardView(cardScale(1, phone), 1, phone) * DETAIL);
   });
 });

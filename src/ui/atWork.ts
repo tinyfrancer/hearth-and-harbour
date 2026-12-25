@@ -13,7 +13,7 @@ import {
   characterIdlePicture2,
 } from '../art/character2';
 import { DAY2 } from '../art/town2/ramps';
-import { spriteCanvas } from '../art/town2/raster';
+import { menuDetail, spriteCanvas } from '../art/town2/raster';
 import { actionDuration } from '../core/actions';
 import { PLAYER_ATTACK_MS, monsterDef, playerCombat } from '../core/combat';
 import type { Content } from '../core/content';
@@ -254,6 +254,7 @@ export function workStage(
 ): WorkStage {
   const dpr = ratio();
   const scale = deviceScale(cssScale, dpr);
+  const detail = menuDetail(scale);
   const whole = withProp ? stage() : { w: FIGURE2_W, h: FIGURE2_H, heroX: 0, heroY: 0 };
   const left = trim.left ?? 0;
   const top = trim.top ?? 0;
@@ -298,27 +299,21 @@ export function workStage(
     if (!ctx) return;
     const look = fullLook(state.look);
     const worn = wornItemIds(state);
-    ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     const prop = withProp && doing.activity ? activityProp2(doing.activity) : null;
     const propAt = (): void => {
       if (!prop) return;
       const x = box.heroX + ANCHOR.x + prop.at.x - prop.foot.x;
       const y = box.heroY + ANCHOR.y + prop.at.y - prop.foot.y;
-      const art = spriteCanvas(`work prop ${doing.activity}`, prop.picture, DAY2);
-      ctx.drawImage(art, x * scale, y * scale, art.width * scale, art.height * scale);
+      const art = spriteCanvas(`work prop ${doing.activity}`, prop.picture, DAY2, detail);
+      const { w, h } = prop.picture.grid;
+      ctx.drawImage(art, x * scale, y * scale, w * scale, h * scale);
     };
     if (prop && !prop.front) propAt();
     const hero = doing.activity
-      ? characterActivity2(look, worn, 'day', doing.activity, frame)
-      : characterIdle2(look, worn, 'day', frame % IDLE2_FRAMES);
-    ctx.drawImage(
-      hero,
-      box.heroX * scale,
-      box.heroY * scale,
-      hero.width * scale,
-      hero.height * scale,
-    );
+      ? characterActivity2(look, worn, 'day', doing.activity, frame, [], detail)
+      : characterIdle2(look, worn, 'day', frame % IDLE2_FRAMES, detail);
+    ctx.drawImage(hero, box.heroX * scale, box.heroY * scale, FIGURE2_W * scale, FIGURE2_H * scale);
     if (prop?.front) propAt();
   };
 

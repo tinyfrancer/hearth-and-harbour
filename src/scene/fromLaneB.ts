@@ -56,6 +56,7 @@ import {
   town2Piece,
   town2PieceFrame,
 } from '../art/town2/pieces';
+import { DETAIL } from '../art/town2/raster';
 import type { TimeOfDay } from './daylight';
 import type { Townsfolk2 } from './figures2';
 import { cellPixels, palette2 } from './town2Paint';
@@ -65,17 +66,17 @@ import type { Point } from './tileMap';
 
 const canPaint = (): boolean => typeof ImageData !== 'undefined' && typeof document !== 'undefined';
 
-/** A stand-in drawing on a canvas of its own, one pixel per art pixel; null where nothing paints. */
+/** A stand-in drawing on a canvas of its own, `DETAIL` dots an art pixel; null where nothing paints. */
 function painted(pic: Picture2, time: TimeOfDay): HTMLCanvasElement | null {
   if (!canPaint()) return null;
   const canvas = document.createElement('canvas');
-  canvas.width = pic.grid.w;
-  canvas.height = pic.grid.h;
+  canvas.width = pic.grid.w * DETAIL;
+  canvas.height = pic.grid.h * DETAIL;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
   const data = cellPixels(pic, palette2(time));
   ctx.putImageData(
-    new ImageData(data as Uint8ClampedArray<ArrayBuffer>, pic.grid.w, pic.grid.h),
+    new ImageData(data as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height),
     0,
     0,
   );
@@ -92,7 +93,7 @@ export interface ChartPiece {
 
 /** Lane B's `harbourChart2()`, as this scene uses it: the map painted, its landings and home. */
 export interface HarbourChart {
-  /** The map, one pixel per art pixel; null where nothing paints (tests). */
+  /** The map, `DETAIL` dots an art pixel; null where nothing paints (tests). */
   readonly canvas: HTMLCanvasElement | null;
   readonly width: number;
   readonly height: number;

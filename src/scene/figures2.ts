@@ -34,6 +34,7 @@ import {
   type Facing2,
 } from '../art/character2';
 import type { Picture2 } from '../art/town2/cells';
+import { DETAIL } from '../art/town2/raster';
 import type { Glow } from '../art/raster';
 import type { TimeOfDay } from './daylight';
 import type { Facing, Play, Way } from './play';
@@ -60,7 +61,7 @@ export const TOWNSFOLK2 = [
 ] as const;
 export type Townsfolk2 = (typeof TOWNSFOLK2)[number];
 
-/** Pixels with no canvas: one RGBA value per art pixel, row by row. */
+/** A print with no canvas: one RGBA value a dot, row by row, `DETAIL` dots an art pixel. `w` and `h` are in dots. */
 export interface Raw {
   readonly w: number;
   readonly h: number;
@@ -167,7 +168,7 @@ export interface Figure2 {
     readonly right: number;
   };
   /**
-   * The figure in a pose, at one canvas pixel per art pixel, in a time of
+   * The figure in a pose, at `DETAIL` dots an art pixel, in a time of
    * day's colours, lit by `glows` (in the canvas's own pixels, as the caller
    * has placed it). Empty pixels stay empty: the ground beneath is already
    * lit. Painted onto `into` if given (a canvas of the figure's size, to
@@ -240,8 +241,8 @@ function figureOf(poser: Poser): Figure2 | null {
   const pixels = (pose: Pose2, time: TimeOfDay, glows: readonly Glow[]): Raw => {
     const pic = pictureOf(pose);
     return {
-      w: pic.grid.w,
-      h: pic.grid.h,
+      w: pic.grid.w * DETAIL,
+      h: pic.grid.h * DETAIL,
       data: cellPixels({ grid: pic.grid, glows: [...pic.glows, ...glows] }, palette2(time)),
     };
   };

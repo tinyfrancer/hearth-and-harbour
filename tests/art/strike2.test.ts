@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import {
   FIGURE2_ANCHOR_X,
   FIGURE2_SOLE_Y,
@@ -73,7 +74,7 @@ describe('the blow door', () => {
     expect(b).not.toBe(a);
     expect(same(a.grid, b.grid)).toBe(true);
     const canvas = characterStrike2({}, ['iron_sword'], 'dusk', 'up', 2);
-    expect([canvas.width, canvas.height]).toEqual([56, 72]);
+    expect([canvas.width, canvas.height]).toEqual([56 * DETAIL, 72 * DETAIL]);
   });
 
   it('never throws on an unknown look or item', () => {
