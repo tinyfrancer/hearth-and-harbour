@@ -1,3 +1,4 @@
+import type { Look } from '../art/character';
 import { h } from './dom';
 import { formatDuration } from './format';
 
@@ -25,6 +26,8 @@ export interface TitleOptions {
   name: string | null;
   /** How long the game has been left, if there is one. */
   awayMs: number | null;
+  /** The character as they look and what they wear, to stand in the picture; null with no game. */
+  hero?: { look: Partial<Look>; worn: readonly string[] } | null;
   /** The app's clock at the moment the title is shown. */
   now: number;
   /** Begin (no game) or continue (a game). */
@@ -48,7 +51,7 @@ interface Scene {
   dispose(): void;
 }
 
-export function titleScreen({ name, awayMs, now, go }: TitleOptions): TitleScreen {
+export function titleScreen({ name, awayMs, hero = null, now, go }: TitleOptions): TitleScreen {
   const fresh = name === null;
   const button = h(
     'button',
@@ -119,11 +122,9 @@ export function titleScreen({ name, awayMs, now, go }: TitleOptions): TitleScree
   };
   const resized = (): void => build();
 
-  void import('../art/title').then(async (art) => {
-    // The picture draws the name in the menus' own face: once it is in, or soon after.
-    await art.titleReady();
+  void import('../art/title').then((art) => {
     if (gone) return;
-    make = art.titleScene;
+    make = (w, tall, dpr) => art.titleScene(w, tall, dpr, hero);
     frameMs = art.TITLE_FRAME_MS;
     build();
     if (typeof addEventListener === 'function') addEventListener('resize', resized);

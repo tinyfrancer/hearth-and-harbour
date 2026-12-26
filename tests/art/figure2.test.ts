@@ -202,6 +202,25 @@ describe('the door', () => {
   });
 });
 
+/**
+ * Two eyes of one shape either side of the face's centre line, each with one
+ * catch-light: the light is one light, so both have it on the same side.
+ */
+function eyesMatch(
+  g: TGrid,
+  eyes: readonly (readonly [number, number, number])[],
+  what: string,
+): void {
+  for (const [x, y] of eyes)
+    expect(isMat(at(g, 2 * FACE_AXIS - x, y), 'eye'), `${what} ${x},${y}`).toBe(true);
+  const catches = eyes.filter(([, , c]) => stepOf(c) <= 1);
+  expect(catches.length, `${what}: catch-lights`).toBe(2);
+  const [a, b] = catches;
+  expect(b![1], what).toBe(a![1]);
+  // Each on the lit side of its own eye.
+  for (const [x, y] of catches) expect(isMat(at(g, x + 1, y), 'eye'), what).toBe(true);
+}
+
 describe('the hero in every look', () => {
   it('draws every combination of skin, hair and hair colour, each its own picture, inside the canvas', () => {
     const seen = new Set<string>();
@@ -245,10 +264,7 @@ describe('the hero in every look', () => {
           for (let x = 0; x < 56; x++)
             if (isMat(at(g, x, y), 'eye')) eyes.push([x, y, at(g, x, y)]);
         expect(eyes.length, `${JSON.stringify(look)} ${worn}`).toBe(12);
-        for (const [x, y, c] of eyes) expect(at(g, 2 * FACE_AXIS - x, y), `${x},${y}`).toBe(c);
-        // The iris in the middle of each eye: the gaze is straight out.
-        const irises = [...new Set(eyes.filter(([, , c]) => stepOf(c) === 3).map(([x]) => x))];
-        expect(irises.sort((a, b) => a - b)).toEqual([FACE_AXIS - 3, FACE_AXIS + 3]);
+        eyesMatch(g, eyes, `${JSON.stringify(look)} ${worn}`);
       }
     // Every look under every helm and hood: tier 2's three head pieces took it past five seconds
     // on a busy machine.
@@ -596,13 +612,15 @@ describe('the townsfolk at the C scale', () => {
         for (let x = 0; x < 56; x++) if (isMat(at(g, x, y), 'eye')) eyes.push([x, y, at(g, x, y)]);
       if (id === 'pirate') {
         expect(eyes.length).toBe(6);
-        expect([...new Set(eyes.filter(([, , c]) => stepOf(c) === 3).map(([x]) => x))]).toEqual([
-          FACE_AXIS + 3,
-        ]);
+        expect(eyes.every(([x]) => x > FACE_AXIS)).toBe(true);
         continue;
       }
-      expect(eyes.length, id).toBe(12);
-      for (const [x, y, c] of eyes) expect(at(g, 2 * FACE_AXIS - x, y), `${id} ${x},${y}`).toBe(c);
+      // Wide open they match; an eye laughed, squinted or winked shut still has the other over the way.
+      if (eyes.length === 12) eyesMatch(g, eyes, id);
+      for (const side of [-1, 1])
+        expect(eyes.filter(([x]) => Math.sign(x - FACE_AXIS) === side).length, id).toBeGreaterThan(
+          1,
+        );
     }
   });
 });

@@ -576,10 +576,10 @@ describe('the townsfolk walking', () => {
   });
 });
 
-/** How many iris pixels a picture shows. */
+/** How many cells of eye a picture shows, its line aside. */
 function eyes(g: TGrid): number {
-  const iris = pixels({ at: [0, 0], depth: 0, rows: ['I'] })[0]![2];
-  return [...g.d].filter((c) => c === iris).length;
+  const eye = pixels({ at: [0, 0], depth: 0, rows: ['K'] })[0]![2] >> 3;
+  return [...g.d].filter((c) => c >> 3 === eye && (c & 7) < 6).length;
 }
 
 /** The hand rule at a fist found in a front or back frame: the grip under the fingers, the weapon above and below. */

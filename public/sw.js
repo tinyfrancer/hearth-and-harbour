@@ -1,6 +1,6 @@
 // Makes the game open with no signal. Network first, so a deploy is picked up
 // the next time the game is opened online; the cache is only the fallback.
-// v3: the printed look, its fonts and icons; a new name drops the old cache on activate.
+// v3: the printed look and its fonts; a new name drops the old cache on activate.
 const CACHE = 'hearth-and-harbour-v3';
 
 self.addEventListener('install', () => self.skipWaiting());

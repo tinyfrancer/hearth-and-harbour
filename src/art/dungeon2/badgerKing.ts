@@ -133,7 +133,7 @@ function kingHead(g: TGrid, hx: number, hy: number, p: KingPose, phase: KingPhas
   const ex = hx + 5;
   const ey = hy - 5;
   const eyes = p.eyes ?? 'lidded';
-  const iris = phase === 3 ? (['ember', 3] as const) : (['gold', 1] as const);
+  const iris = phase === 3 ? (['ember', 3] as const) : (['lamp', 2] as const);
   const pins = {
     a: iris,
     w: ['linen', 0],
@@ -387,7 +387,7 @@ function king(p: KingPose, phase: KingPhase): TGrid {
   // His neck, as broad as his head and running into the mantle.
   mass(g, bcx + 5 + hx0 * 0.6, bcy - 24 + hy0 * 0.6, 12, 9, 'hairgrey', { base: 1.9, k: 1.4 });
   // The head, on top and forward, and the crown on it.
-  const hx = bcx + 10 + hx0;
+  const hx = bcx + 8 + hx0;
   const hy = bcy - 28 + hy0;
   kingHead(g, hx, hy, p, phase);
   if (!p.dive) {

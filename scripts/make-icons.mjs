@@ -1,131 +1,132 @@
-// Draws the home-screen icons from flat shapes and writes them as PNGs (and
-// an SVG for the browser tab), with no image library: `npm run icons`.
+// Draws the home-screen icons from pixel grids and writes them as PNGs (and
+// a pixel SVG for the browser tab), with no image library: `npm run icons`.
 //
-// The ship at sunset (Cody's choice, option 4 of the title-and-icon study),
-// cut as the title's print is (`src/art/title/poster.ts`): a black ship in the
-// sun's disc, the sky in flat rings of ink round it, and the light broken on
-// the water. One drawing for every size, in a 36 by 36 field; the maskable
-// icon stands the same drawing smaller in a field run out to 48, so a
-// launcher's mask never cuts the ship.
+// The ship at sunset (Cody's choice, option 4 of the title-and-icon study,
+// branch study/title-and-icon, `icons.ts`): a black cutter in the sun's disc
+// over a banded dusk sky and gold glitter on the water. Harvested as its
+// colour grids: the 36 x 36 drawing, and the same motif with its field grown
+// to 48 x 48 for the maskable icon, so a launcher's mask never cuts the ship.
+//
+// Sizes: 180 for iPhones (36 x 5, exact); 192 and 512 (36 x 5 and 36 x 14,
+// the field run out to the edge: neither divides by 36); maskable 192 and 512
+// (48 x 4 exact, and 48 x 10 with the field run out); a 32-pixel favicon (the
+// 36 drawing less a 2-pixel border of sky and sea) and an SVG favicon.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
-const SEA = 24.5;
-const SUN = [18, 21.5];
-const KEY = '#12132a';
-const PAPER = '#fbf1d8';
+// The study's ramps: skyLo (0 to 6), the sun's gilt (a to c), the sunset
+// sea (p to v), and the hull's tar.
+const COLOURS = {
+  0: '#f6c47a',
+  1: '#eea06c',
+  2: '#dc8068',
+  3: '#c0686e',
+  4: '#9c5878',
+  5: '#7c4c7a',
+  6: '#5e4278',
+  a: '#fffbe0',
+  b: '#ffe9a0',
+  c: '#ffd34d',
+  p: '#ffe6a8',
+  r: '#d88070',
+  s: '#a8607a',
+  t: '#7a4a78',
+  u: '#523a6c',
+  v: '#2e2450',
+  '#': '#120a14',
+};
 
-/** A leaf-shaped stroke of ink across the water, as the title's glints are. */
-const glint = (y, half, fill, x = SUN[0], thick = 0.5) => ({
-  fill,
-  points: [
-    [x - half, y],
-    [x - half * 0.4, y - thick],
-    [x + half * 0.5, y - thick * 0.8],
-    [x + half, y],
-    [x + half * 0.3, y + thick],
-    [x - half * 0.5, y + thick * 0.8],
-  ],
-});
+// The ship at sunset, 36 x 36: the iPhone icon at 5 pixels a cell.
+const GRID = [
+  '666666666666666666666666666666666666',
+  '666666666666666666666666666666666666',
+  '666666666666666666####66666666666666',
+  '6666666666655cccc#####cc666666666555',
+  '55555555555cccbbb####bbccc5555555555',
+  '5555555555ccbbbaa#aaaabbbcc555555555',
+  '555555555cbbbaaaa#######bbbc55555555',
+  '55444444cbbbaaa#a########bbbc4444445',
+  '4444444ccbaaaaa#a#########abcc444444',
+  '4444444cbbaaaa##a##########bbc444444',
+  '444444cbbaaaa###a###########bbc44444',
+  '333333cbaaaaa###a###########abc33333',
+  '33333ccbaaaa####a###########abcc3333',
+  '33333cbbaaa#####a###########abbc3333',
+  '22222cbbaaa#####a###########abbc3322',
+  '22222cbbaa######a###########abbc2222',
+  '22222cbba#######a###########abbc2222',
+  '22222cbba#######a###########abbc2222',
+  '22211cbb########a###############1111',
+  '11111cc#########a###############1111',
+  '1###############a###############1111',
+  '11111###########################0000',
+  '000000#########################00000',
+  '0000000#######################000000',
+  'rrrrrrrr#####################rrrrrrr',
+  'rrrrrrrrrppppppppppppppppppppprrrrrr',
+  'ssssssssssssssccsccccrcrrrrrrrrrrsss',
+  'ssssssssssssssbbbbsbbbbssssrssssssss',
+  'sssssssssssssccsccccscccssssssssssss',
+  'tttttttttttttbbbbtbbbbsbbssssssstttt',
+  'ttttttttttttcttcccttcccttctttttttttt',
+  'ttttttttttttbbbttbbbttbbbttttttttttt',
+  'uuuuuuuuuuucuucccttcccttcccttttuuuuu',
+  'uuuuuuuuuuubbbuubbbuubbbuubuuuuuuuuu',
+  'vvvvvuuuuucuucccuucccuucccuuuuuuuvvv',
+  'vvvvvvvvvvbbbvvbbbvvbbbvvbbbvvvvvvvv',
+];
 
-/** Back to front: discs (`r`, about the sun) and polygons (`points`). */
-const SHAPES = [
-  { fill: '#462e60', r: 60 },
-  { fill: '#6f2f55', r: 20.5 },
-  { fill: '#a93b46', r: 16.6 },
-  { fill: '#e2602e', r: 13.2 },
-  { fill: '#ffb257', r: 10.6 },
-  { fill: PAPER, r: 9 },
-  // The sea, over the sun's lower part.
-  {
-    fill: '#25597a',
-    points: [
-      [-20, SEA],
-      [56, SEA],
-      [56, 60],
-      [-20, 60],
-    ],
-  },
-  {
-    fill: '#1b3259',
-    points: [
-      [-20, 29],
-      [4, 28.4],
-      [18, 29.4],
-      [33, 28.6],
-      [56, 29.2],
-      [56, 60],
-      [-20, 60],
-    ],
-  },
-  {
-    fill: '#141d3f',
-    points: [
-      [-20, 33.4],
-      [8, 33],
-      [24, 33.8],
-      [56, 33.2],
-      [56, 60],
-      [-20, 60],
-    ],
-  },
-  glint(26.6, 9.5, '#ffd79a'),
-  glint(28.6, 7.4, '#f59a4c', 18.6),
-  glint(30.5, 7.8, '#f59a4c', 17.3),
-  glint(32.4, 5.2, '#e2602e', 18.8),
-  glint(34.3, 5.6, '#e2602e', 17.6),
-  // The ship: a hull, a mast and her sails, all in the key ink.
-  {
-    fill: KEY,
-    points: [
-      [8.2, 21.4],
-      [12.5, 22.2],
-      [23.5, 22.2],
-      [29.2, 20.6],
-      [27.2, 24.4],
-      [25.2, 25.9],
-      [11.2, 25.9],
-      [9.4, 24.2],
-    ],
-  },
-  {
-    fill: KEY,
-    points: [
-      [17.3, 4.6],
-      [18.1, 4.6],
-      [18.3, 22.6],
-      [17.1, 22.6],
-    ],
-  },
-  {
-    fill: KEY,
-    points: [
-      [18.9, 7],
-      [23.2, 11],
-      [25.8, 15.6],
-      [26.6, 19.9],
-      [22.6, 20.3],
-      [18.9, 20.4],
-    ],
-  },
-  {
-    fill: KEY,
-    points: [
-      [16.5, 8.8],
-      [16.5, 20.5],
-      [9, 20.3],
-      [12.4, 15.8],
-    ],
-  },
-  // Her pennant, in the one hot ink.
-  {
-    fill: '#e2602e',
-    points: [
-      [18, 4.4],
-      [22.6, 5.5],
-      [18, 6.6],
-    ],
-  },
+// The same ship with the field grown to 48 x 48: the motif keeps to the middle 36,
+// inside the circle every launcher's mask keeps.
+const MASKABLE = [
+  '666666666666666666666666666666666666666666666666',
+  '666666666666666666666666666666666666666666666666',
+  '666666666666666666666666666666666666666666666666',
+  '666666666666666666666666666666666666666666666666',
+  '666665555555555666666655555555655555555555555555',
+  '555555555555555555555555555555555555555555555555',
+  '555555555555555555555555555555555555555555555555',
+  '555555555555555555555555555555555555555555555555',
+  '555555555555555555555555####55555555555555555544',
+  '4444444444455554444cccc#####cc444455555444444444',
+  '44444444444444444cccbbb####bbccc4444444444444444',
+  '4444444444444444ccbbbaa#aaaabbbcc444444444444444',
+  '444444444444444cbbbaaaa#######bbbc44444444444444',
+  '33333333333333cbbbaaa#a########bbbc3444443344444',
+  '3333333333333ccbaaaaa#a#########abcc333333333344',
+  '3333333333333cbbaaaa##a##########bbc333333333333',
+  '333333333333cbbaaaa###a###########bbc33333333333',
+  '333333333333cbaaaaa###a###########abc33333333333',
+  '33322222233ccbaaaa####a###########abcc2222222233',
+  '22222222222cbbaaa#####a###########abbc2222222222',
+  '22222222222cbbaaa#####a###########abbc2222222222',
+  '22222222222cbbaa######a###########abbc2222222222',
+  '22222222222cbba#######a###########abbc1111111122',
+  '11111111111cbba#######a###########abbc1111111111',
+  '11111111111cbb########a###############1111111111',
+  '11111111111cc#########a###############1111111111',
+  '1111111###############a###############1111111111',
+  '11111111110###########################0000000000',
+  '000000000000#########################00000000000',
+  '0000000000000#######################000000000000',
+  'rrrrrrrrrrrrrr#####################rrrrrrrrrrrrr',
+  'rrrrrrrrrrrrrrrppppppppppppppppppppprrrrrrrrrrrr',
+  'ssssssssrrrrrrrrrrrrrccrccccrrrrrsssssssssssssss',
+  'ssssssssssssssssssrrrbbbbrbbbrssssssssssssssssss',
+  'ssssssssssssssssssssccsccccsccssssssssssssssssss',
+  'ssssssssssssssssssssbbbbsbbbbsssssssssssssssssss',
+  'sssssssssssssstttttcctccccscccstttttttttttttssss',
+  'tttttttttttttttttttbbbbtbbbbtbbttttttttttttttttt',
+  'ttttttttttttttttttcctcccctcccctttttttttttttttttt',
+  'ttttttttttttttttttbbbttbbbttbbbttttttttttttttttt',
+  'ttttttttttttttttttttcccttcccttcctttttttttttttttt',
+  'uuuuuutttttttttttbbbttbbbuubbbuuuutttttttttttttt',
+  'uuuuuuuuuttttttttttcccuucccuucccuuuuuuuuuttttttt',
+  'uuuuuuuuuuuuuuuubbbuubbbuubbbuubbuuuuuuuuuuuuuuu',
+  'uuuuuuuuuuuuuuuuuucccuucccuucccuuuuuuuuuuuuuuuuu',
+  'uuuuuuuuuuuuuuuubbvvbbbvvbbbvubbbuuuuuuuuuuvvvvu',
+  'uuuuuvvvvuuuvvvvvcccvvcccvvcccvvccvvvvvvvvvvvvvv',
+  'vvvvvvvvvvvvvvvbbvvbbbvvbbbvvbbbvvbvvvvvvvvvvvvv',
 ];
 
 const rgb = (hex) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
@@ -148,46 +149,23 @@ function chunk(type, data) {
   return out;
 }
 
-/** Whether a shape covers a point. */
-function covers(shape, x, y) {
-  if (shape.r) {
-    return (x - SUN[0]) ** 2 + (y - SUN[1]) ** 2 < shape.r ** 2;
-  }
-  let inside = false;
-  const p = shape.points;
-  for (let i = 0, j = p.length - 1; i < p.length; j = i, i += 1) {
-    const [ax, ay] = p[i];
-    const [bx, by] = p[j];
-    if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
-  }
-  return inside;
-}
-
-/** How many samples each way a pixel is worked out from, so every edge is smooth. */
-const FINE = 4;
-
-/** A `size`-pixel PNG of the drawing, in a field `field` units wide about the middle of its 36. */
-function png(size, field = 36) {
-  const inks = SHAPES.map((s) => rgb(s.fill));
-  const from = 18 - field / 2;
-  const step = field / size / FINE;
+/**
+ * A `size`-pixel PNG of `grid` at `per` pixels a cell, centred. What is left
+ * over round it (when `size` is not a multiple) is the edge cells run out,
+ * the sky up and the sea down, so the field reaches the edge; `inset` cells
+ * are cut from each side first (the favicon's border).
+ */
+function png(grid, size, per, inset = 0) {
+  const cells = grid.length - 2 * inset;
+  const pad = Math.floor((size - cells * per) / 2);
+  const cellAt = (pixel) =>
+    inset + Math.min(cells - 1, Math.max(0, Math.floor((pixel - pad) / per)));
   const raw = Buffer.alloc(size * (size * 3 + 1));
   for (let y = 0; y < size; y += 1) {
+    const row = y * (size * 3 + 1);
+    const line = grid[cellAt(y)];
     for (let x = 0; x < size; x += 1) {
-      const sum = [0, 0, 0];
-      for (let v = 0; v < FINE; v += 1) {
-        for (let u = 0; u < FINE; u += 1) {
-          const px = from + (x * FINE + u + 0.5) * step;
-          const py = from + (y * FINE + v + 0.5) * step;
-          let top = SHAPES.length - 1;
-          while (top > 0 && !covers(SHAPES[top], px, py)) top -= 1;
-          inks[top].forEach((c, i) => (sum[i] += c));
-        }
-      }
-      raw.set(
-        sum.map((c) => Math.round(c / FINE ** 2)),
-        y * (size * 3 + 1) + 1 + x * 3,
-      );
+      raw.set(rgb(COLOURS[line[cellAt(x)]]), row + 1 + x * 3);
     }
   }
   const header = Buffer.alloc(13);
@@ -202,23 +180,40 @@ function png(size, field = 36) {
   ]);
 }
 
-/** The same shapes as an SVG: sharp at any size in a tab. */
-function svg() {
-  const n = (v) => String(Math.round(v * 100) / 100);
-  const parts = SHAPES.map((s) => {
-    if (!s.r)
-      return `<path fill="${s.fill}" d="M${s.points.map((p) => p.map(n).join(' ')).join('L')}Z"/>`;
-    return `<circle cx="${SUN[0]}" cy="${SUN[1]}" r="${n(s.r)}" fill="${s.fill}"/>`;
+/** The grid as an SVG of crisp squares, a run of one colour to a rect: sharp at any size in a tab. */
+function svg(grid) {
+  const n = grid.length;
+  const rects = [];
+  grid.forEach((line, y) => {
+    let x = 0;
+    while (x < n) {
+      let end = x + 1;
+      while (end < n && line[end] === line[x]) end += 1;
+      rects.push(
+        `<rect x="${x}" y="${y}" width="${end - x}" height="1" fill="${COLOURS[line[x]]}"/>`,
+      );
+      x = end;
+    }
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">${parts.join('')}</svg>\n`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">${rects.join('')}</svg>\n`;
 }
 
+for (const [name, grid] of [
+  ['GRID', GRID],
+  ['MASKABLE', MASKABLE],
+]) {
+  for (const row of grid) {
+    if (row.length !== grid.length)
+      throw new Error(`${name} row is not ${grid.length} wide: ${row}`);
+    for (const ch of row) if (!COLOURS[ch]) throw new Error(`${name} has no colour for ${ch}`);
+  }
+}
 mkdirSync('public/icons', { recursive: true });
-writeFileSync('public/icons/apple-touch-icon.png', png(180));
-writeFileSync('public/icons/icon-192.png', png(192));
-writeFileSync('public/icons/icon-512.png', png(512));
-writeFileSync('public/icons/icon-maskable-192.png', png(192, 48));
-writeFileSync('public/icons/icon-maskable-512.png', png(512, 48));
-writeFileSync('public/icons/favicon-32.png', png(32));
-writeFileSync('public/icons/favicon.svg', svg());
+writeFileSync('public/icons/apple-touch-icon.png', png(GRID, 180, 5));
+writeFileSync('public/icons/icon-192.png', png(GRID, 192, 5));
+writeFileSync('public/icons/icon-512.png', png(GRID, 512, 14));
+writeFileSync('public/icons/icon-maskable-192.png', png(MASKABLE, 192, 4));
+writeFileSync('public/icons/icon-maskable-512.png', png(MASKABLE, 512, 10));
+writeFileSync('public/icons/favicon-32.png', png(GRID, 32, 1, 2));
+writeFileSync('public/icons/favicon.svg', svg(GRID));
 console.log('icons written');

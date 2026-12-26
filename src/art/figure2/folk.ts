@@ -1520,39 +1520,45 @@ const FERRYMAN: Folk = {
       turn: 0.5,
       hems: [33],
     }),
-    // The oar upright beside him: its loom and handle above his fist, the blade on the ground.
-    runs(
-      8,
-      [
-        [1, [12, '23']],
-        [2, [12, '12']],
-        ...Array.from({ length: 45 }, (_, i): [number, [number, string]] => [3 + i, [12, '13']]),
-      ],
-      { mat: 'pinewood' },
-    ),
+    // The oar upright beside him: its loom and handle above his fist, the blade on the ground,
+    // and all of it goes with that hand.
+    {
+      ...runs(
+        8,
+        [
+          [1, [12, '23']],
+          [2, [12, '12']],
+          ...Array.from({ length: 45 }, (_, i): [number, [number, string]] => [3 + i, [12, '13']]),
+        ],
+        { mat: 'pinewood' },
+      ),
+      bone: 'near',
+    },
     // The fist round the loom, in front of it.
     at(10, 33, 9, ['.sst.', 'osstv', 'tuuuw', 'sstuv', '.uvw.'], undefined, undefined, false),
     // The blade: broad, worn, its tip painted red.
-    runs(
-      8,
-      [
-        [48, [11, '1233']],
-        [49, [11, '1233']],
-        [50, [10, '012334']],
-        ...Array.from({ length: 12 }, (_, i): [number, [number, string]] => [
-          51 + i,
-          [10, '112334'],
-        ]),
-        [63, [10, 'cccccd']],
-        [64, [10, 'cccccd']],
-        [65, [10, 'ccccdd']],
-        [66, [10, '112334']],
-        [67, [10, '112334']],
-        [68, [10, '122344']],
-        [69, [11, '3444']],
-      ],
-      { mat: 'pinewood', pins: { c: ['crimson', 2], d: ['crimson', 4] } },
-    ),
+    {
+      ...runs(
+        8,
+        [
+          [48, [11, '1233']],
+          [49, [11, '1233']],
+          [50, [10, '012334']],
+          ...Array.from({ length: 12 }, (_, i): [number, [number, string]] => [
+            51 + i,
+            [10, '112334'],
+          ]),
+          [63, [10, 'cccccd']],
+          [64, [10, 'cccccd']],
+          [65, [10, 'ccccdd']],
+          [66, [10, '112334']],
+          [67, [10, '122344']],
+          [68, [11, '3444']],
+        ],
+        { mat: 'pinewood', pins: { c: ['crimson', 2], d: ['crimson', 4] } },
+      ),
+      bone: 'near',
+    },
     // Trousers under the coat, and tall black sea boots.
     cloth(
       0,

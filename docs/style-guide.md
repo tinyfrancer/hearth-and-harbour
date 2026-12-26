@@ -37,6 +37,19 @@ there is one hot ink, and it is spent only on what is burning, working or ready.
 - A sheet printed in strips is given its neighbours' edge rows (`from`), so strokes and curves run
   on across the joins.
 
+### The knife (`src/art/print/cut.ts`)
+
+- People, creatures and faces are not pressed but **cut** (`cut: true` on a picture;
+  `figurePicture`). The press rounds each cell into its neighbours: right for ground and walls, but
+  it closed mouths and put a kink in every slanting blade. The knife follows each ink's edge, cuts a
+  run of steps as one straight stroke and leaves corners as corners.
+- Never hatched. Strokes are for scenery; a figure is told from it by having none.
+- **Eyes** are two cells by three, dark, with one catch-light on the lit side of each. A face is an
+  expression first: the alewife laughs, the ferryman winks, a foe scowls.
+- **Each person is one shape** you would know from its shadow (an apron, a basket on the head, an
+  oar, a stoop). If two townsfolk could swap shadows, redraw one.
+- Thread and smoke (the `smoke` stuff) carry no key line: a line each side of one makes it a rope.
+
 ### Colour
 
 The rules are under Ink and ember. In code there are three files that name colours, and no others:
@@ -326,6 +339,94 @@ every action card), so they follow the same hand as the town and the figures.
 - Roofs are shingled in staggered rows; walls show their beams or their blocks.
 - Ground is textured (grass flecks, cobbles in offset rows, wheel ruts on roads), never flat fill.
 - A little menace in the background is welcome: a black flag, a wreck, a rock with a face.
+
+### The title screen (B14)
+
+Cody chose direction A of the title study, "but clean it up. House on hill is wider than hill": the
+harbour as the lamps come on, the town seen across the water. Code: `src/art/title/`, door
+`src/art/title.ts`. In Ink and ember it was first a poster (a black ship in a ringed sunset); Cody
+found it had "a generic AI styling", and it did: a ringed sun, a sticker of arched letters and a
+lone figure could front any game. So the title is **this** town, and **this** player.
+
+- **The blue hour**: one deep blue block, wiped thinner toward the hills, prints sky, water and
+  land. The only warm inks are lit windows, lamps, the forge and the cut edge of the name.
+- **The player is in it**: on a jetty in front, twice the town's scale, their own character in what
+  they wear, fishing while they wait (`jetty.ts`, `fisher`). With no game yet the jetty is empty:
+  a lantern, a crate, a bucket.
+- **Printed as the town is**, `DOTS` (2) dots a cell: land and buildings by the press, whatever
+  stands or moves on its own by the knife.
+
+- **Layers with anchors, not a bitmap**: the sky stretches to fill whatever is above the town; the
+  town is anchored to the waterline, a little below the middle (57% down, clamped so its smoke
+  clears the logotype and its reflection clears the menu); the logotype sits in the upper part of
+  the sky; the water below the town's reflection is a calm band kept for the menu (`safe`). The
+  scenery beyond the town (hills, woods, the rocky shore past the quay) is a function of distance
+  from the middle, so a wider screen shows more of it and never moves the town. One art pixel is a
+  whole number of device pixels: the largest scale that keeps 360 art pixels across and 560 down
+  (3 on every portrait 3x phone).
+- **The menu's place** (`safe`) is the calm water under the town's reflection, about 150 CSS
+  pixels tall; on a screen much wider than tall (a phone on its side) it is the calm water beside
+  the town instead, where there is room for a button. The water under it is kept calm (`calm`).
+- **Ground carries every building**: the house stands on a broad shoulder of the hill, its flat top
+  three times the house's width, seen as a strip of ground before and beside the house, fenced as
+  a garden, a low dry-stone wall along its front edge, falling away in slopes that go down behind
+  the tavern and the smithy, with a path in turns down the face to the pier's head. The tavern
+  and the smithy stand at the back of the quay's top, on one ground line. Tested: every column of
+  each building's foot is on painted ground.
+- **Atmospheric steps**: the far hills, the far forest and the nearer woods are each one flat colour
+  with a lit rim on the slopes that face the light, each a step nearer the night than the one
+  behind (the `haze` ramp, farthest first). No noise in a silhouette.
+- **The sky is bands**: sixteen flat bands from the zenith's blue to a last pale light, deep at the
+  top, thinner toward the hills, meeting along long level reaches that step a row up or down.
+  Never a gradient, never clumped noise (it read as mud), never a row of teeth.
+- **The last light is behind the town**: the sky's last bands end just above the far ridges, so the
+  pale shows between the peaks behind the house and comes back in the water below the town's
+  reflection. The zenith's bands always reach below the logotype, however short the screen, so the
+  name sits on the dark.
+- **Stars are placed**: a jittered grid (never clumped, never in lines), thinning toward the
+  afterglow and absent where the sky is warm, kept off the logotype and the moon; four bright
+  crosses where the eye rests between the words and the edges; the Plough low on the left. A star
+  twinkles as a short dip once in a few seconds, not a constant flicker.
+- **Halos are rings**: a light adds warm light in flat rings (`print/light.ts`); never a soft
+  radial gradient. The near lantern lights the wood round it and only a little of the air.
+- **The water is a mirror**: water row d shows the row d above the waterline (k = 1, column by
+  column), the sky a step darker and everything else two, cooled toward the sea and leaning
+  further toward the depth toward the viewer; nearer things (the pier, the ship) are mirrored
+  about their own waterlines. A lit window mirrors as one patch of light (its bars lost in the
+  blur) drawn out downward in dashes; lamps leave pools. Ripples are bands of long level strokes,
+  drawn to a point at both ends, dark ones and here and there a pale one, thin by the quay and
+  thicker toward the viewer. In the menu's band they are few.
+- **Motion is quiet and comes from the time passed in**: ripples drift and shift, smoke rises and
+  thins, lamps gutter rarely, the forge breathes, stars dip, clouds drift a dot every 0.9 s
+  round a strip wider than the screen, two gulls glide and flap, the flag streams, the buoy bobs
+  a dot, and the rod nods at a bite. Nothing crosses the logotype. 8 frames a second is enough.
+- **The logotype** is Roman capitals from the title study with a broad-nib ampersand between them,
+  printed flat: one paper ink, the cut's thickness under it lit ember by the town, no rim, no
+  shadow, no rule and no arch. Every stem is 7 cells, every hairline and bar 3; letters are spaced
+  by their shapes (the tightest gap 2 cells, about 5 on average down their facing sides). It is
+  drawn by `logoDraw.ts` and baked into `logoData.ts`; change the drawing, then run the title test
+  with `UPDATE_LOGO=1`.
+- **B17, at 360 wide**: nothing tall in the water stands in front of a building's face: the ship's
+  mast stands in the gap between the hill's path and the smithy, its flag against the hill. A
+  slope with nothing on it reads as unfinished: the hill's face has a dry-stone wall, sheep and
+  gorse, few and small. A light's reflection breaks across all its columns at once; staggered
+  breaks read as hooks when enlarged. Gulls are 13 pixels across with dark wingtips.
+
+#### Buildings at a fifth of their size (B14)
+
+- About 7.5 art pixels a metre at the quay (the house up the hill a little less, the ship nearer a
+  little more, 9.2): a door 15 pixels, a storey about 20, a window 7 to 9 across.
+- **Each building keeps what makes it itself at a glance**, drawn by its own painter, not one
+  generic house: the tavern's red tile in courses, its jettied timber upper storey with braces,
+  five bays, the gull-and-anchor sign on its bracket; the smithy's slate with hard course lines,
+  rubble walls with paler cut quoins, the forge open under an oak lintel with the fire at the back,
+  the log store, the horseshoe; the house's thick thatch combed in strands with an eyebrow over
+  the dormer, limewash, blue door and shutters, a box of flowers.
+- Lit from the upper left as at full size: hipped roof ends lit on the left and in shadow on the
+  right, eaves shading the wall, a jetty shading the storey below, chimneys casting down the roof.
+  Outlined in each material's own darkest step.
+- Not every window is lit; lit windows are the `glass` ramp (bright high in the pane, amber under
+  the head), dark ones `pane` with a glint.
 
 ## Dungeons
 

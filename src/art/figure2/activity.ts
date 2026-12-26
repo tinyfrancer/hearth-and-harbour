@@ -722,6 +722,7 @@ export function activityPose(dress: SideDress, id: string, f: number): SidePose 
               const end: Pt = [SIDE_SHOULDER[0] + rod.line[0], SIDE_SHOULDER[1] + rod.line[1]];
               const steps = Math.max(Math.abs(end[0] - tip[0]), Math.abs(end[1] - tip[1]), 1);
               let last = '';
+              let lastX = tip[0];
               for (let i = 0; i <= steps; i++) {
                 const t = i / steps;
                 const sag = Math.sin(t * Math.PI) * Math.min(3, steps / 14);
@@ -729,7 +730,10 @@ export function activityPose(dress: SideDress, id: string, f: number): SidePose 
                 const y = Math.round(tip[1] + (end[1] - tip[1]) * t);
                 if (`${x} ${y}` === last) continue;
                 last = `${x} ${y}`;
-                sheet.add(x, y, cell('linen', 1), d - 1, 'held');
+                // Where it steps across, both cells of the row: the line never breaks at a corner.
+                if (x !== lastX) sheet.add(lastX, y, cell('smoke', 1), d - 1, 'held');
+                lastX = x;
+                sheet.add(x, y, cell('smoke', 1), d - 1, 'held');
               }
             } else {
               pts.forEach(([x, y], i, all) =>

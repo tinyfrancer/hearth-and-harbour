@@ -1400,6 +1400,7 @@ export function mountApp(
     titleUp = titleScreen({
       name: state?.name ?? null,
       awayMs: state ? Math.max(0, now() - state.savedAt) : null,
+      hero: state && { look: fullLook(state.look), worn: wornItemIds(state) },
       now: now(),
       go: () => {
         titleUp?.dispose();

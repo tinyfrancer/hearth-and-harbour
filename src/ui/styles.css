@@ -67,7 +67,7 @@
   --fire-light: #ffb257;
   --scrim: rgb(17 18 38 / 78%);
   /* The title's dusk, behind the picture while it loads. */
-  --dusk: #1b2350;
+  --dusk: #16324f;
   --dusk-glow: #ffd9a0;
   --px: 2px;
   --round: 4px;
@@ -2195,12 +2195,32 @@ button.card:active {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A board nailed to the jetty's posts, a nail at each corner. */
 .btn.title-go {
   width: min(100%, 280px);
-  min-height: 56px;
-  border-color: #fbf0d6;
+  min-height: 60px;
+  border: 3px solid #12132a;
+  border-radius: 3px;
+  color: #fbf0d6;
   font-family: var(--display);
-  font-size: 24px;
+  font-size: 25px;
+  background:
+    radial-gradient(circle at 12px 14px, #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at 12px calc(100% - 14px), #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 12px) 14px, #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 12px) calc(100% - 14px), #12132a 2.5px, transparent 3px),
+    linear-gradient(
+      #9a6448 0 3px,
+      #744734 3px 20%,
+      #683e2f 20% calc(20% + 2px),
+      #744734 calc(20% + 2px) 78%,
+      #683e2f 78% calc(100% - 4px),
+      #4a2c28 calc(100% - 4px)
+    );
+}
+
+.btn.title-go:active {
+  filter: brightness(1.2);
 }
 
 .title-who {

@@ -106,7 +106,7 @@ describe('Thistlewood Burrow’s look (B20)', () => {
     expect([...CAVE_BURROW.rgb]).toEqual([...CAVE_DUSK.rgb]);
   });
 
-  it('leaves the tide-pool cave and every older prop and foe exactly as on main (hashed from main)', () => {
+  it('leaves the tide-pool cave and every older prop and foe exactly as they were drawn (hashed)', () => {
     const tiles = new Hash();
     for (const k of TILE2_KINDS)
       for (let w = 0; w < TILE2_WEARS[k]; w++)
@@ -129,7 +129,8 @@ describe('Thistlewood Burrow’s look (B20)', () => {
     expect(new Hash().add(lightGround2(room.grid, room.lights, 'tidepool').d).hex).toBe('69e64a7e');
     const foes = new Hash();
     for (const id of FOES_BEFORE) foes.add(foePicture2(id, 'strike', 'left', 0, 1)!.picture.grid.d);
-    expect(foes.hex).toBe('971c8342');
+    // Redrawn with every figure when Ink and ember gave them new faces.
+    expect(foes.hex).toBe('a21281d5');
     expect(new Hash().add(CAVE_TIDEPOOL.rgb.subarray(0, 423 * 24)).hex).toBe('5922acec');
   });
 
