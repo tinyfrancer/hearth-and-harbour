@@ -35,6 +35,7 @@ import { outlineIn } from '../figure2/engine';
 import { cell, type Mat2 } from './cave';
 import { lim, paint, poly, rod, shaped, sprite } from './kit';
 import { mass, shade } from './beasts';
+import { blob } from './heads';
 
 type Pt = readonly [number, number];
 type Bones = Readonly<Record<string, Pt>>;
@@ -493,11 +494,11 @@ function vineLeg(
 }
 
 /**
- * The bramble hound, on a canvas 84 x 52, standing at (44, 50): a long lean
+ * The bramble hound, on a canvas 94 x 52, standing at (44, 50): a long lean
  * body of twisted briar, its back and tail thorny, its head long and low.
  */
 const BRAMBLE_HOUND: Creature = {
-  w: 84,
+  w: 94,
   h: 52,
   // Its feet point a little forward of its middle, so its long head is not over a hero at the stand.
   anchor: { x: 44, y: 50 },
@@ -575,13 +576,14 @@ const BRAMBLE_HOUND: Creature = {
     const body = poly([
       B(16, 22),
       B(24, 17),
-      B(40, 16),
-      B(52, 15),
-      B(60, 19),
-      B(60, 28),
-      B(50, 33),
-      B(34, 34),
-      B(20, 31),
+      B(38, 18),
+      B(52, 14),
+      B(60, 18),
+      B(61, 28),
+      B(54, 35),
+      B(43, 33),
+      B(31, 28),
+      B(21, 31),
     ]);
     shaped(g, body, 'briar', {
       base: 2.6,
@@ -639,69 +641,106 @@ const BRAMBLE_HOUND: Creature = {
     }
     // The head: long, low and wolfish, of tighter briar, leaves for ears, ember eyes.
     const hb = (x: number, y: number): [number, number] => [x + hx + bx + st * 3, y + hy + by];
-    const neck = poly([hb(54, 17), hb(62, 13), hb(66, 20), hb(60, 28), hb(54, 27)]);
-    shaped(g, neck, 'briar', { base: 2.4, contrast: 1.5, radius: 3 });
-    const head = poly([
-      hb(60, 12),
-      hb(68, 10),
-      hb(76, 15),
-      hb(81, 19),
-      hb(80, 22),
-      hb(70, 24),
-      hb(62, 22),
-    ]);
-    shaped(g, head, 'briar', {
-      base: 2,
-      contrast: 1.6,
+    // The far ear, a leaf standing up behind the brow (laid back in the charge).
+    const ear = (x: number, far: boolean): void => {
+      const back = st > 0 || p.eyes === 'shut' ? 1 : 0;
+      const leaf = blob([
+        hb(x - 3, 13),
+        hb(x - 4 - back * 5, 8 + back * 2),
+        hb(x - 2 - back * 9, 3 + back * 4),
+        hb(x + 2 - back * 2, 7 + back),
+        hb(x + 3, 12),
+      ]);
+      shaped(g, leaf, 'leaf', { base: far ? 3.6 : 2, contrast: 1.4, radius: 2 });
+      if (far) return;
+      const [rx0, ry0] = hb(x, 11);
+      const [rx1, ry1] = hb(x - 2 - back * 7, 6 + back * 3);
+      rod(g, rx0, ry0, rx1, ry1, 1, 'leaf', [4]);
+    };
+    ear(69, true);
+    const neck = poly([hb(50, 15), hb(62, 11), hb(68, 20), hb(62, 30), hb(53, 32)]);
+    shaped(g, neck, 'briar', {
+      base: 2.4,
+      contrast: 1.5,
       radius: 3,
-      tex: (x, y, t) => ((x + y) % 4 === 0 ? t + 1 : t),
+      tex: (x, y, t) => ((((x + y * 2) % 6) + 6) % 6 === 0 ? t + 1.5 : t),
     });
-    // The jaw: thorn teeth, open as it bites.
-    const [jx, jy] = hb(68, 22);
-    if (p.open) {
-      sprite(g, jx, jy, ['abcbcbcb', '.dddddd.', '..aaaaa.'], {
-        a: ['briar', 4],
-        b: ['cream', 1],
-        c: ['crimson', 4],
-        d: ['shade', 3],
-      });
-    } else sprite(g, jx, jy, ['abababa.'], { a: ['briar', 5], b: ['cream', 2] });
-    // Leaf ears laid back (flat in the charge).
-    const [ex, ey] = hb(64, 9);
-    sprite(
-      g,
-      ex,
-      ey - (st > 0 ? -2 : 0),
-      st > 0 ? ['aabbb', '.bbcc'] : ['..aab', '.abbc', 'abbc.', 'bcc..'],
-      {
-        a: ['leaf', 2],
+    // A ruff of leaves where the neck goes into the head.
+    for (const [u, v] of [
+      [58, 12],
+      [57, 17],
+      [58, 22],
+      [61, 26],
+    ] as const) {
+      const [x, y] = hb(u, v);
+      sprite(g, Math.round(x) - 3, Math.round(y) - 1, ['..aab', 'aabbc', '.bcc.'], {
+        a: ['leaf', 1],
         b: ['leaf', 3],
         c: ['leaf', 5],
-      },
-    );
-    // Ember eyes under a thorny brow: they keep their glow in the dark.
-    const [ix, iy] = hb(72, 14);
-    if (p.eyes === 'shut') sprite(g, ix, iy, ['aaa'], { a: ['briar', 6] });
-    else if (p.eyes === 'out') beadEye(g, ix, iy, 'out');
-    else {
-      sprite(g, ix, iy, p.eyes === 'wide' ? ['abb', 'bbc'] : ['abc'], {
-        a: ['ember', 1],
-        b: ['ember', 3],
-        c: ['ember', 4],
       });
     }
-    put(g, Math.round(ix - 1), Math.round(iy - 1), cell('cream', 2));
-    put(g, Math.round(ix + 2), Math.round(iy - 2), cell('cream', 1));
+    // The skull and the long muzzle, a step down between them.
+    const head = blob([
+      hb(60, 17),
+      hb(63, 11),
+      hb(69, 10),
+      hb(73, 14),
+      hb(80, 16),
+      hb(85, 19),
+      hb(83, 22),
+      hb(74, 23),
+      hb(66, 25),
+      hb(61, 23),
+    ]);
+    shaped(g, head, 'briar', { base: 1.8, contrast: 1.7, radius: 4 });
+    ear(63, false);
+    const [mx, my] = hb(83, 17);
+    sprite(g, Math.round(mx), Math.round(my), ['abb', 'bbc', '.c.'], {
+      a: ['tar', 1],
+      b: ['tar', 4],
+      c: ['tar', 5],
+    });
+    // The jaw: thorn teeth, open as it bites.
+    const [jx, jy] = hb(70, 21);
+    if (p.open) {
+      sprite(
+        g,
+        Math.round(jx),
+        Math.round(jy),
+        ['kkkkkkkkkkkk', 'bcbcbcbcbcbk', 'dddddddddd..', 'dbdbdbdbd...', 'aaaaaaaa....'],
+        { a: ['briar', 4], b: ['cream', 0], c: ['shade', 3], d: ['crimson', 4], k: ['tar', 4] },
+      );
+    } else
+      sprite(g, Math.round(jx), Math.round(jy), ['kkkkkkkkkkk', 'b.b.b.b.b..'], {
+        k: ['tar', 4],
+        b: ['cream', 0],
+      });
+    // Ember eyes under a thorny brow: they keep their glow in the dark.
+    const [ix, iy] = hb(68, 14).map(Math.round) as [number, number];
+    const ember = { a: ['ember', 0], b: ['ember', 1], c: ['ember', 3], k: ['tar', 4] } as const;
+    if (p.eyes === 'shut') sprite(g, ix, iy + 1, ['kkkk'], ember);
+    else if (p.eyes === 'out') beadEye(g, ix, iy, 'out');
+    else
+      sprite(
+        g,
+        ix - 1,
+        iy - 1,
+        p.eyes === 'wide' ? ['.kkkk', 'kabbk', 'kbabc', '.cbc.'] : ['kkk..', '.kbkk', '..abc'],
+        ember,
+      );
     if (p.stuck) {
       // Snagged: earth heaped round its buried muzzle, clods thrown up.
       const [nx, ny] = hb(78, 22);
       shaped(
         g,
         poly([
-          [nx - 9, G],
-          [nx - 6, ny - 1],
-          [nx + 1, ny - 3],
-          [nx + 5, G],
+          [nx - 17, G],
+          [nx - 13, ny + 6],
+          [nx - 8, ny - 1],
+          [nx - 2, ny - 4],
+          [nx + 4, ny - 1],
+          [nx + 8, ny + 7],
+          [nx + 13, G],
         ]),
         'soil',
         { base: 2.8, contrast: 1.5, radius: 3 },
@@ -870,11 +909,17 @@ const LANTERN_MOTH: Creature = {
     mass(g, hx, cy, 3.4, 3.2, 'mothwing', { base: 1.2, k: 1.3, tex: 'fur', k2: 5 });
     if (p.eyes === 'shut') sprite(g, hx, cy - 2, ['aa.', '.aa'], { a: ['tar', 5] });
     else
-      sprite(g, hx + 1, cy - 2, p.eyes === 'wide' ? ['abb', 'bbc', '.c.'] : ['ab', 'bc'], {
-        a: ['ember', 0],
-        b: ['ember', 2],
-        c: ['ember', 4],
-      });
+      sprite(
+        g,
+        hx,
+        cy - 2,
+        p.eyes === 'wide' ? ['.ab.', 'abbc', 'bbbc', '.cc.'] : ['.ab', 'abc', '.c.'],
+        {
+          a: ['ember', 0],
+          b: ['ember', 2],
+          c: ['ember', 4],
+        },
+      );
     for (const s of [-1, 1]) {
       for (let i = 0; i < 9; i++) {
         const x = hx + 3 + Math.round(i * 0.95);

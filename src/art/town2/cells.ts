@@ -42,7 +42,16 @@ export interface TGrid {
 export interface Picture2 {
   readonly grid: TGrid;
   readonly glows: readonly Glow[];
+  /** A person, a creature or a face: printed by the knife (../print/cut.ts), not the scenery's press. */
+  readonly cut?: boolean;
 }
+
+/** A figure's grid as a picture, printed by the knife. */
+export const figurePicture = (grid: TGrid, glows: readonly Glow[] = []): Picture2 => ({
+  grid,
+  glows,
+  cut: true,
+});
 
 export const tgrid = (w: number, h: number): TGrid => ({ w, h, d: new Int16Array(w * h) });
 

@@ -16,7 +16,7 @@
  * once per picture and palette and kept with the town's (`forgetSprites()`
  * frees them). Never rasterize in a frame.
  */
-import { mirror, type Picture2 } from './town2/cells';
+import { figurePicture, mirror, type Picture2 } from './town2/cells';
 import { spriteCanvas } from './town2/raster';
 import {
   burrowNight,
@@ -367,10 +367,10 @@ export function foePicture2(
   if (!left) {
     const { grid, glows } = right.picture;
     left = {
-      picture: {
-        grid: mirror(grid),
-        glows: glows.map((g) => ({ ...g, x: grid.w - g.x })),
-      },
+      picture: figurePicture(
+        mirror(grid),
+        glows.map((g) => ({ ...g, x: grid.w - g.x })),
+      ),
       feet: { x: grid.w - 1 - right.feet.x, y: right.feet.y },
     };
     lefts.set(key, left);
@@ -453,10 +453,10 @@ export function foeSpecial2(
   made =
     facing === 'left'
       ? {
-          picture: { grid: mirror(grid), glows: [] },
+          picture: figurePicture(mirror(grid)),
           feet: { x: grid.w - 1 - right.feet.x, y: right.feet.y },
         }
-      : { picture: { grid, glows: [] }, feet: right.feet };
+      : { picture: figurePicture(grid), feet: right.feet };
   specials.set(key, made);
   return made;
 }

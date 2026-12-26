@@ -9,6 +9,7 @@
 import { deviceSize } from '../canvas';
 import { shedOn, type RgbaImage } from '../raster';
 import { layInks, layLabels } from '../print/inks';
+import { pressCut } from '../print/cut';
 import { press, type Inks } from '../print/press';
 import type { Picture2, TGrid } from './cells';
 import type { Palette2 } from './ramps';
@@ -70,6 +71,11 @@ export function rasterize2(
 ): RgbaImage {
   const { inks, label } = inkSet(palette);
   const { w, h } = pic.grid;
+  if (pic.cut) {
+    const pull = pressCut({ w, h, d: plateOf(pic.grid, palette) }, inks, detail);
+    shedOn(pull, detail, pic.glows, palette, o.halo ?? true);
+    return pull;
+  }
   const row = (cells?: ArrayLike<number>): Uint16Array | undefined =>
     cells && Uint16Array.from(cells, (c) => (c ? (label[c] as number) : 0));
   const above = row(o.from?.above);

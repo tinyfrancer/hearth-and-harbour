@@ -158,7 +158,38 @@ export function outlineIn(s: TGrid): TGrid {
       const near = at(s, x - 1, y) || at(s, x, y - 1) || at(s, x + 1, y) || at(s, x, y + 1);
       if (near) g.d[y * g.w + x] = (near & ~7) | LINE;
     }
+  closePinholes(g);
   return g;
+}
+
+/** The largest gap that reads as a speck, not as daylight between an arm and a side. */
+const PINHOLE = 4;
+
+/** Lets the line run over any gap too small to be seen through. */
+function closePinholes(g: TGrid): void {
+  const { w, h, d } = g;
+  const seen = new Uint8Array(w * h);
+  for (let start = 0; start < d.length; start++) {
+    if (d[start] || seen[start]) continue;
+    const gap = [start];
+    seen[start] = 1;
+    let open = false;
+    for (let n = 0; n < gap.length; n++) {
+      const i = gap[n]!;
+      const x = i % w;
+      if (x === 0 || x === w - 1 || i < w || i >= w * (h - 1)) {
+        open = true;
+        continue;
+      }
+      for (const j of [i - 1, i + 1, i - w, i + w])
+        if (!d[j] && !seen[j]) {
+          seen[j] = 1;
+          gap.push(j);
+        }
+    }
+    // The cell before a gap in reading order is always drawn: its own line step carries on.
+    if (!open && gap.length <= PINHOLE) for (const i of gap) d[i] = (d[start - 1]! & ~7) | LINE;
+  }
 }
 
 /** A grid with every cell passed through `to` (a look's skin and hair, a wood for a bow). */

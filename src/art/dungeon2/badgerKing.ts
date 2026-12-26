@@ -26,6 +26,7 @@ import { hash, put, tgrid, type TGrid } from '../town2/cells';
 import { outlineIn } from '../figure2/engine';
 import { cell } from './cave';
 import { lim, paint, poly, rod, shaped, sprite } from './kit';
+import { blob } from './heads';
 import { mass, shade } from './beasts';
 
 type Pt = readonly [number, number];
@@ -79,77 +80,103 @@ function paw(g: TGrid, x: number, y: number, down: boolean): void {
   }
 }
 
-/** The head: the white face, the two black stripes through the eyes to the ears, the black nose. */
+/**
+ * The head: a badger's, broad behind and running down to a wet black nose,
+ * white from crown to jaw with the one great black stripe laid over the eye
+ * from the bridge of the snout to the ear, set on a neck as thick as itself.
+ */
 function kingHead(g: TGrid, hx: number, hy: number, p: KingPose, phase: KingPhase): void {
-  // A long cone of a head: a domed brow running down to a pointed snout, white.
-  const head = poly([
-    [hx - 13, hy - 3],
-    [hx - 8, hy - 11],
-    [hx + 2, hy - 12],
-    [hx + 10, hy - 9],
-    [hx + 18, hy - 5],
-    [hx + 24, hy - 2],
-    [hx + 23, hy + 2],
-    [hx + 14, hy + 7],
-    [hx + 2, hy + 10],
-    [hx - 10, hy + 8],
-  ]);
-  shaped(g, head, 'hairgrey', { base: 1, contrast: 1.4, radius: 4, lo: 0 });
-  // The black throat and jaw's underside.
-  for (let x = hx - 10; x <= hx + 12; x++)
-    for (let j = 0; j < 3; j++) {
-      const y = hy + 8 - j + Math.round((x - hx) * 0.06);
-      if (g.d[y * g.w + x]) put(g, x, y, cell('badger', j === 2 ? 4 : 5));
-    }
-  // The stripe: from the snout back over the eye to the ear, narrow at the nose, broad behind.
-  for (let i = 0; i <= 30; i++) {
-    const t = i / 30;
-    const x = Math.round(hx + 21 - t * 33);
-    const y = Math.round(hy - 2 - t * 5);
-    const w = 1 + Math.round(t * 4.4);
-    for (let j = 0; j < w; j++) {
-      const yy = y + j - Math.floor(w / 2);
-      if (g.d[yy * g.w + x]) put(g, x, yy, cell('badger', j === 0 ? 4 : 5));
-    }
-  }
-  // Small round ears, white-tipped.
-  sprite(g, hx - 13, hy - 10, ['.ww.', 'wkkw', 'kkkk', '.kk.'], {
-    w: ['linen', 1],
-    k: ['badger', 4],
-  });
+  const about = (pts: readonly Pt[]): Pt[] => pts.map(([x, y]) => [hx + x, hy + y]);
+  // The far ear, behind the crown of his head.
+  mass(g, hx + 1, hy - 13, 3.4, 3.6, 'badger', { base: 4, k: 1 });
+  const head = blob(
+    about([
+      [-15, 3],
+      [-14, -6],
+      [-7, -12],
+      [2, -13],
+      [10, -9],
+      [17, -4],
+      [23, -1],
+      [24, 4],
+      [18, 8],
+      [8, 10],
+      [-3, 12],
+      [-12, 10],
+    ]),
+  );
+  shaped(g, head, 'hairgrey', { base: 0.9, contrast: 1.5, radius: 5, lo: 0, hi: 3 });
+  // The stripe, narrow on the snout, as broad as his cheek by the ear.
+  const stripe = blob(
+    about([
+      [18, -3],
+      [9, -7],
+      [-1, -10],
+      [-10, -10],
+      [-16, -4],
+      [-15, 3],
+      [-7, 2],
+      [2, 0],
+      [11, -1],
+    ]),
+  );
+  paint(g, hx - 17, hy - 13, 38, 18, (x, y) =>
+    stripe(x, y) && g.d[y * g.w + x] ? cell('badger', stripe(x, y - 2) ? 5 : 4) : 0,
+  );
+  // The near ear: small and round, rimmed in white.
+  mass(g, hx - 10, hy - 11, 4.6, 4.6, 'hairgrey', { base: 0.6, k: 1.2 });
+  mass(g, hx - 9.5, hy - 10.4, 2.7, 2.7, 'badger', { base: 4.6, k: 0.6 });
+  // The nose.
+  mass(g, hx + 22.5, hy, 3.4, 2.9, 'tar', { base: 3.4, k: 2 });
+  put(g, hx + 21, hy - 2, cell('linen', 0));
   // The eye in the stripe: half-lidded and haughty, wide in the telegraph, red in his rage.
-  const ex = hx + 6;
-  const ey = hy - 4;
+  const ex = hx + 5;
+  const ey = hy - 5;
   const eyes = p.eyes ?? 'lidded';
-  if (eyes === 'shut') sprite(g, ex - 1, ey + 1, ['aaa'], { a: ['tar', 2] });
-  else if (eyes === 'out') sprite(g, ex - 1, ey - 1, ['a.a', '.a.', 'a.a'], { a: ['linen', 1] });
-  else {
-    // His eyes shine back a lantern's light (eyeshine), so they show in the dark; red in his rage.
-    const iris = phase === 3 ? (['ember', 3] as const) : (['ember', 1] as const);
-    if (eyes === 'wide')
-      sprite(g, ex - 1, ey - 1, ['.ab', 'abb', '.bb'], { a: [iris[0], iris[1]], b: ['eye', 4] });
-    // Half-lidded: a heavy pale lid over a sliver of eye, looking down the snout at you.
-    else
-      sprite(g, ex - 2, ey - 1, ['cccc', 'cccc', 'dabb'], {
-        a: [iris[0], iris[1]],
-        b: ['eye', 4],
-        c: ['hairgrey', 2],
-        d: ['eye', 4],
-      });
-  }
+  const iris = phase === 3 ? (['ember', 3] as const) : (['gold', 1] as const);
+  const pins = {
+    a: iris,
+    w: ['linen', 0],
+    b: ['eye', 4],
+    l: ['hairgrey', 2],
+    d: ['hairgrey', 4],
+  } as const;
+  if (eyes === 'shut') sprite(g, ex - 1, ey + 1, ['l...l', '.lll.'], pins);
+  else if (eyes === 'out') sprite(g, ex, ey - 1, ['w.w', '.w.', 'w.w'], pins);
+  else if (eyes === 'wide') sprite(g, ex - 1, ey - 1, ['.aaa.', 'awbba', 'aabba', '.aaa.'], pins);
+  // Half-lidded: a heavy pale lid over a sliver of eye, looking down the snout at you.
+  else sprite(g, ex - 1, ey - 1, ['llll..', 'dllll.', '.abba.', '..aa..'], pins);
   // The mouth: a firm line of disapproval; open, a row of teeth (bared in his rage).
   if (p.open || phase === 3)
-    sprite(g, hx + 9, hy + 5, ['aaaaaaaaa', 'bcbcbcbc.', '.ddddd...'], {
+    sprite(g, hx + 9, hy + 5, ['aaaaaaaaaa', 'abcbcbcbca', '.adddddda.', '..aaaaaa..'], {
       a: ['tar', 4],
       b: ['cream', 0],
       c: ['cream', 2],
       d: ['crimson', 4],
     });
-  else sprite(g, hx + 11, hy + 6, ['aaaaaab'], { a: ['tar', 4], b: ['tar', 3] });
-  // A frowning brow over the eye.
-  sprite(g, ex - 3, ey - 3, p.eyes === 'wide' ? ['..aaa'] : ['aaaa.', '...aa'], {
-    a: ['badger', 5],
-  });
+  else sprite(g, hx + 9, hy + 5, ['..aaaaaaaaa', '.a.........', 'a..........'], { a: ['tar', 4] });
+}
+
+/** The ermine mantle round his shoulders: a deep white collar in scallops, black tail-tips in it. */
+function mantle(g: TGrid, bcx: number, bcy: number): void {
+  const over = (x: number, y: number): boolean => {
+    const nx = (x + 0.5 - bcx - 1) / 21;
+    const ny = (y + 0.5 - bcy + 17) / (10 + 1.8 * Math.abs(Math.sin((x - bcx) * 0.42)));
+    return nx * nx + ny * ny < 1 && y > bcy - 27;
+  };
+  shaped(g, over, 'hairgrey', { base: 1.1, contrast: 1.5, radius: 4, lo: 0, hi: 3 });
+  for (const [x, y] of [
+    [-13, -16],
+    [-7, -12],
+    [0, -14],
+    [6, -10],
+    [12, -14],
+    [-2, -20],
+  ] as const) {
+    if (!over(bcx + x, bcy + y + 1)) continue;
+    put(g, bcx + x, bcy + y, cell('tar', 4));
+    put(g, bcx + x, bcy + y + 1, cell('tar', 4));
+  }
 }
 
 /** The crown: small, gold, three points with a red stone in the middle, perched between his ears. */
@@ -198,9 +225,12 @@ function king(p: KingPose, phase: KingPhase): TGrid {
   // the ermine trim down its front edge and round the collar. Torn in his rage.
   const robe = poly([
     [AX - 8 + bx, 40 + B],
-    [AX - 22 + bx, 48 + B],
-    [AX - 34 + bx * 0.5, 80 + B],
-    [AX - 40, G + 1],
+    [AX - 18 + bx, 43 + B],
+    [AX - 24 + bx, 51 + B],
+    [AX - 27 + bx * 0.8, 63 + B],
+    [AX - 30 + bx * 0.5, 78 + B],
+    [AX - 35, 90 + B * 0.5],
+    [AX - 42, G + 1],
     [AX - 6, G + 1],
     [AX - 2 + bx, 70 + B],
     [AX + 2 + bx, 44 + B],
@@ -313,14 +343,6 @@ function king(p: KingPose, phase: KingPhase): TGrid {
       put(g, x, y, cell('soil', 2));
       put(g, x + 1, y + 1, cell('soil', 4));
     }
-  // The robe's ermine collar round his shoulders.
-  for (let x = bcx - 16; x <= bcx + 6; x++) {
-    const y = Math.round(bcy - 22 + Math.abs(x - bcx + 5) * 0.12);
-    put(g, x, y, cell('hairgrey', 0));
-    put(g, x, y + 1, cell('hairgrey', 1));
-    put(g, x, y + 2, cell('hairgrey', 3));
-    if (x % 6 === 0) put(g, x, y + 1, cell('tar', 3));
-  }
   // Arms and great clawed paws.
   const shX = bcx + 8;
   const shY = bcy - 12;
@@ -353,13 +375,24 @@ function king(p: KingPose, phase: KingPhase): TGrid {
     paw(g, tx, ty, down);
     if (side < 0 && arms === 'rest') continue;
   }
+  // The mantle over his shoulders and the tops of his arms, unless they are flung up over it.
+  if (arms === 'raised' || arms === 'flung') {
+    mantle(g, bcx, bcy);
+    for (const side of [-1, 1]) {
+      const [tx, ty, down] = armTo(side);
+      rod(g, shX + (side < 0 ? -14 : 2), shY, tx, ty, 9, 'badger', [0, 1, 2, 3, 4]);
+      paw(g, tx, ty, down);
+    }
+  } else mantle(g, bcx, bcy);
+  // His neck, as broad as his head and running into the mantle.
+  mass(g, bcx + 5 + hx0 * 0.6, bcy - 24 + hy0 * 0.6, 12, 9, 'hairgrey', { base: 1.9, k: 1.4 });
   // The head, on top and forward, and the crown on it.
   const hx = bcx + 10 + hx0;
   const hy = bcy - 28 + hy0;
   kingHead(g, hx, hy, p, phase);
   if (!p.dive) {
     const tilt = phase === 1 ? 0 : phase === 2 ? 0.25 : -0.3;
-    crown(g, hx - 8 + (phase === 2 ? 2 : 0), hy - 18 + (phase === 2 ? 1 : 0), phase, tilt);
+    crown(g, hx - 6 + (phase === 2 ? 2 : 0), hy - 19 + (phase === 2 ? 1 : 0), phase, tilt);
   }
   if (arms === 'shade') {
     // B21: at true size the stunned frames read as idle (the paw was under the head). Now the
@@ -454,7 +487,7 @@ function onHisBack(phase: KingPhase): { grid: TGrid; feet: { x: number; y: numbe
     paw(g, x1, gr - 36, false);
   }
   // The head lolling at the right, the stripe, eyes crossed out.
-  kingHead(g, 80, gr - 10, { eyes: 'out', open: true }, phase);
+  kingHead(g, 73, gr - 10, { eyes: 'out', open: true }, phase);
   // The crown rolled off onto the floor beyond him.
   crown(g, 6, gr - 6, phase, 0.6);
   return { grid: outlineIn(g), feet: { x: KING_ANCHOR.x, y: gr + 1 } };

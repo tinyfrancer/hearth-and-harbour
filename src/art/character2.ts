@@ -13,7 +13,7 @@
  */
 import { BEARD_CHOICES, DEFAULT_LOOK, LOOK_CHOICES, type Look } from './character';
 import type { Cell, Picture2, TGrid } from './town2/cells';
-import { mirror } from './town2/cells';
+import { figurePicture, mirror } from './town2/cells';
 import { mirrorLit } from './figure2/relight';
 import { turnFigure } from './figure2/turn';
 import { pixelCanvas2, spriteCanvas } from './town2/raster';
@@ -246,7 +246,7 @@ export function characterPicture2(
     } catch {
       grid = figure2('standard_at_ease', ['short_hair', ...EVERYDAY]);
     }
-    pic = { grid: recolour(grid, lookSwap(safe)), glows: [] };
+    pic = figurePicture(recolour(grid, lookSwap(safe)));
     pictures.set(key, pic);
   }
   return pic;
@@ -254,8 +254,8 @@ export function characterPicture2(
 
 /** The character facing the other way (they face right as drawn). */
 export const facingLeft2 = (pic: Picture2): Picture2 => ({
+  ...pic,
   grid: mirror(pic.grid),
-  glows: pic.glows,
 });
 
 /**
@@ -295,7 +295,7 @@ export const TOWNSFOLK2_IDS: readonly string[] = FOLK2.map((f) => f.id);
 /** A townsperson's picture, 56 x 72, anchored like the hero; null for an id with none. */
 export function townsfolkPicture2(id: string): Picture2 | null {
   const grid = folkGrid(id);
-  return grid ? { grid, glows: [] } : null;
+  return grid && figurePicture(grid);
 }
 
 /** What a townsperson is called, for a label. */
@@ -353,7 +353,7 @@ function posedPicture(
   if (!m) return null;
   let grid = recolour(posedFigure(m.boned, m.rig, pose), m.swap);
   if (flip) grid = mirror(grid);
-  pic = { grid, glows: [] };
+  pic = figurePicture(grid);
   posedPics.set(key, pic);
   return pic;
 }
@@ -437,7 +437,7 @@ function sidePicture(
   }
   if (!dress) return null;
   const { grid } = sideWalkGrid(dress, f, WALK2_STRIDE, facing === 'left');
-  const pic = { grid: recolour(grid, lookSwap(safe)), glows: [] };
+  const pic = figurePicture(recolour(grid, lookSwap(safe)));
   posedPics.set(key, pic);
   return pic;
 }
@@ -509,7 +509,7 @@ export function characterThreeQuarterPicture2(
   try {
     const t = characterFrameTagged2(look, wornItemIds, 'idle', f, extra);
     const grid = outlineIn(turnFigure(t.grid));
-    pic = { grid: recolour(facing === 'left' ? mirrorLit(grid) : grid, lookSwap(safe)), glows: [] };
+    pic = figurePicture(recolour(facing === 'left' ? mirrorLit(grid) : grid, lookSwap(safe)));
   } catch {
     pic = characterIdlePicture2(look, wornItemIds, f, extra);
   }
@@ -590,10 +590,7 @@ export function townsfolkWalkPicture2(id: string, facing: Facing2, frame: number
     if (!dress) return null;
     // Townsfolk carry no weapon, so walking left is the right walk mirrored, re-lit from the left.
     const { grid } = sideWalkGrid(dress, f, TOWNSFOLK2_STRIDE, false);
-    const pic = {
-      grid: recolour(facing === 'left' ? mirrorLit(grid) : grid, folkSwap(id)),
-      glows: [],
-    };
+    const pic = figurePicture(recolour(facing === 'left' ? mirrorLit(grid) : grid, folkSwap(id)));
     posedPics.set(key, pic);
     return pic;
   }
@@ -694,10 +691,7 @@ export function characterStrikePicture2(
     grid = null;
   }
   const pic: Picture2 = grid
-    ? {
-        grid: smeared(recolour(grid, lookSwap(safe)), safe, wornItemIds, extra, facing, f),
-        glows: [],
-      }
+    ? figurePicture(smeared(recolour(grid, lookSwap(safe)), safe, wornItemIds, extra, facing, f))
     : characterWalkPicture2(look, wornItemIds, facing, 0, extra);
   posedPics.set(key, pic);
   return pic;
@@ -977,7 +971,7 @@ export function characterActivityPicture2(
     const dress = sideDress(gear)!;
     const pose = activityPose(dress, activity, f)!;
     const { grid, fist } = sideWalkGrid(dress, f, WALK2_STRIDE, false, pose);
-    pic = { grid: activityFinish(activity, f, recolour(grid, lookSwap(safe)), fist), glows: [] };
+    pic = figurePicture(activityFinish(activity, f, recolour(grid, lookSwap(safe)), fist));
   } catch {
     pic = characterPicture2(look, wornItemIds, extra);
   }
@@ -1023,5 +1017,5 @@ export interface ActivityProp2 {
 /** The prop for an activity, or null (combat's have none). Kept once made. */
 export function activityProp2(activity: string): ActivityProp2 | null {
   const p = activityPropOf(activity);
-  return p && { picture: { grid: p.grid, glows: p.glows }, foot: p.foot, at: p.at, front: p.front };
+  return p && { picture: figurePicture(p.grid, p.glows), foot: p.foot, at: p.at, front: p.front };
 }

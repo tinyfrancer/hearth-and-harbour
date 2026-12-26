@@ -11,7 +11,7 @@
  * (`PORTRAIT2_SAFE`), so a frame that must crop a portrait can crop to it.
  */
 import * as BURROWF from './burrowFaces';
-import { hash, put, stamp, tgrid, type Picture2, type TGrid } from '../town2/cells';
+import { figurePicture, hash, put, stamp, tgrid, type Picture2, type TGrid } from '../town2/cells';
 import { cell } from './cave';
 import type { Mat2 as Mat } from './cave';
 import { outlineIn } from '../figure2/engine';
@@ -582,7 +582,7 @@ export function bustPicture(discMat: Mat, step: number, draw: Painter, withDisc 
   const b = tgrid(BUST, BUST);
   draw(b);
   stamp(g, outlineIn(b), 0, 0);
-  return { grid: g, glows: [] };
+  return figurePicture(g);
 }
 
 /** A face's bust alone, outlined, without its disc (for checking it against the safe box). */

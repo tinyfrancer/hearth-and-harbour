@@ -243,7 +243,7 @@ function figureOf(poser: Poser): Figure2 | null {
     return {
       w: pic.grid.w * DETAIL,
       h: pic.grid.h * DETAIL,
-      data: cellPixels({ grid: pic.grid, glows: [...pic.glows, ...glows] }, palette2(time)),
+      data: cellPixels({ ...pic, glows: [...pic.glows, ...glows] }, palette2(time)),
     };
   };
   return {
