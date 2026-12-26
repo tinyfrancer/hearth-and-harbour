@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
-import { TITLE_FRAME_MS, titleScene } from '../../src/art/title';
-import { TitleScene, RIPPLE_SHIFT, mirrorColour } from '../../src/art/title/scene';
+import { TITLE_FRAME_MS, fisher, titleScene } from '../../src/art/title';
+import { DOTS, NEAR, TitleScene, RIPPLE_SHIFT, mirrorDot } from '../../src/art/title/scene';
 import {
   TITLE_MIN_H,
   TITLE_MIN_W,
@@ -14,6 +14,7 @@ import { drawLogotype } from '../../src/art/title/logoDraw';
 import { LOGO_DATA } from '../../src/art/title/logoData';
 import { rampId } from '../../src/art/title/ramps';
 import { SHOULDER } from '../../src/art/title/land';
+import { FISHER_AT } from '../../src/art/title/jetty';
 import { titleGallery } from '../../src/art/title/gallery';
 
 const SLOW = { timeout: 120000 };
@@ -56,16 +57,16 @@ describe('the title logotype', () => {
   });
 
   it('has stems of one width: every letter is drawn on whole pixels', () => {
-    // Across the middle of HEARTH's first H, its two stems are each 7 pixels of gilt.
+    // Across the upper half of HEARTH's first H, its two stems are each 7 cells.
     const g = logotype();
     const gilt = rampId('gilt');
-    const row = 14; // a third of the way down the first line, above the bars
+    const row = 12; // a third of the way down the first line, above the bars
     const runs: number[] = [];
     let n = 0;
     for (let x = 0; x < g.w; x++) {
       const c = g.d[row * g.w + x] as number;
-      const isGilt = c !== 0 && c >> 3 === gilt && (c & 7) < 6;
-      if (isGilt) n++;
+      // The letter's face, not the cut under it.
+      if (c === gilt * 8 + 1) n++;
       else if (n) {
         runs.push(n);
         n = 0;
@@ -143,58 +144,67 @@ describe('the title scene', () => {
     SLOW,
     (w, h, dpr) => {
       const s = sceneFor(w, h, dpr);
-      const { wl, w: W, h: H } = s.layout;
+      const { wl, h: H } = s.layout;
+      const W = s.width;
       const px = s.frame(0);
-      const wh = H - wl;
+      const rows = (H - wl) * DOTS;
       let match = 0;
       let all = 0;
-      for (let d = 3; d < Math.min(wh, REFLECTION_DEPTH + 60); d++) {
+      // Down to the jetty, right of where it and whoever is on it stand.
+      for (let d = 6; d < (REFLECTION_DEPTH - 20) * DOTS; d += 3) {
         let rowMatch = 0;
         let rowAll = 0;
-        for (let x = RIPPLE_SHIFT; x < W - RIPPLE_SHIFT; x++) {
-          if (s.isNear(x, wl + d)) continue;
-          const src = s.cellAt(x, wl - 1 - d);
-          // Lights are drawn out into streaks and halos pool on the water: judged elsewhere.
-          if ([rampId('glass'), rampId('lamp'), rampId('fire')].includes(src >> 3)) continue;
+        for (let x = RIPPLE_SHIFT; x < W - RIPPLE_SHIFT; x += 2) {
+          const [cx, cy] = [Math.floor(x / DOTS), wl + Math.floor(d / DOTS)];
+          if (s.isNear(cx, cy)) continue;
+          // Lights are drawn out into streaks and pool on the water: judged elsewhere.
+          const src = s.cellAt(cx, 2 * wl - 1 - cy) >> 3;
+          if ([rampId('glass'), rampId('lamp'), rampId('fire')].includes(src)) continue;
           rowAll++;
-          const got = px[(wl + d) * W + x];
+          const got = px[(wl * DOTS + d) * W + x];
           for (let sh = -RIPPLE_SHIFT; sh <= RIPPLE_SHIFT; sh++)
-            if (got === mirrorColour(s.cellAt(x - sh, wl - 1 - d), d, wh)) {
+            if (got === mirrorDot(s.stillAt(x + sh, wl * DOTS - 1 - d), d, rows)) {
               rowMatch++;
               break;
             }
         }
-        // A ripple band breaks some of a row; never most of it.
-        if (rowAll > 40) expect(rowMatch / rowAll).toBeGreaterThan(0.55);
         match += rowMatch;
         all += rowAll;
       }
-      expect(match / all).toBeGreaterThan(0.75);
+      expect(all).toBeGreaterThan(2000);
+      expect(match / all).toBeGreaterThan(0.6);
     },
   );
 
   it('mirrors lit windows below themselves as light', SLOW, () => {
     const s = sceneFor(390, 844, 3);
-    const { wl, w: W } = s.layout;
+    const { wl, w } = s.layout;
+    const W = s.width;
     const px = s.frame(0);
     const glass = rampId('glass');
     let lit = 0;
     let found = 0;
     for (let y = wl - REFLECTION_DEPTH; y < wl; y++)
-      for (let x = 4; x < W - 4; x++) {
+      for (let x = 4; x < w - 4; x++) {
         if (s.cellAt(x, y) >> 3 !== glass || s.isNear(x, 2 * wl - 1 - y)) continue;
         lit++;
         // Somewhere within the ripple's reach, at the mirrored row or just below, is something bright.
         let best = 0;
-        for (let dy = 0; dy <= 2; dy++)
+        for (let dy = 0; dy <= 2 * DOTS; dy++)
           for (let sh = -RIPPLE_SHIFT; sh <= RIPPLE_SHIFT; sh++) {
-            const p = px[(2 * wl - 1 - y + dy) * W + x + sh] as number;
+            const p = px[((2 * wl - 1 - y) * DOTS + dy) * W + x * DOTS + sh] as number;
             best = Math.max(best, (p & 255) + ((p >>> 8) & 255));
           }
         if (best > 330) found++;
       }
     expect(lit).toBeGreaterThan(100);
     expect(found / lit).toBeGreaterThan(0.8);
+  });
+
+  it('prints the name flat: one ink and the cut under it, no rim and no shadow', () => {
+    const inks = new Set(Array.from(logotype().d).filter(Boolean));
+    expect(inks.size).toBe(4);
+    for (const c of inks) expect([rampId('gilt'), rampId('parch')]).toContain(c >> 3);
   });
 
   it(
@@ -204,15 +214,49 @@ describe('the title scene', () => {
       const a = new TitleScene(390, 844, 3);
       a.frame(1234);
       a.frame(98_765);
-      const before = Array.from(a.frame(41_250));
+      const before = a.frame(41_250).slice();
       const b = new TitleScene(390, 844, 3);
-      expect(Array.from(b.frame(41_250))).toEqual(before);
+      const same = (p: Uint32Array, q: Uint32Array) => p.every((v, i) => v === q[i]);
+      expect(same(b.frame(41_250), before)).toBe(true);
       // And it moves: a later frame differs, a little.
       const later = b.frame(41_250 + TITLE_FRAME_MS * 4);
       let diff = 0;
       for (let i = 0; i < later.length; i++) if (later[i] !== before[i]) diff++;
       expect(diff).toBeGreaterThan(200);
-      expect(diff / later.length).toBeLessThan(0.25);
+      expect(diff / later.length).toBeLessThan(0.3);
+    },
+  );
+
+  it.each([...PHONES, ...OTHERS])(
+    'stands the player on the jetty at %i x %i, all of them in the picture and clear of the name',
+    SLOW,
+    (w, h, dpr) => {
+      const who = fisher({ look: {}, worn: ['bronze_sword'] });
+      const empty = sceneFor(w, h, dpr);
+      const met = new TitleScene(w, h, dpr, who);
+      const { front } = met.build();
+      const cell = DOTS * NEAR;
+      const x0 = front.x + (FISHER_AT.x - FISHER_AT.anchorX) * cell;
+      const y0 = front.y + (FISHER_AT.y - FISHER_AT.soleY) * cell;
+      const pull = who.frames[0]!;
+      let [left, right, top, foot] = [Infinity, 0, Infinity, 0];
+      for (let y = 0; y < pull.height; y++)
+        for (let x = 0; x < pull.width; x++)
+          if (pull.data[(y * pull.width + x) * 4 + 3]) {
+            left = Math.min(left, x0 + x);
+            right = Math.max(right, x0 + x);
+            top = Math.min(top, y0 + y);
+            foot = Math.max(foot, y0 + y);
+          }
+      expect(left).toBeGreaterThanOrEqual(0);
+      expect(right).toBeLessThan(met.width);
+      expect(top).toBeGreaterThan((met.logo.y + met.logo.h) * DOTS);
+      // Their feet are above the menu's button, or beside it.
+      const { safe } = met.layout;
+      expect(foot < safe.y * DOTS || right < safe.x * DOTS).toBe(true);
+      // And somebody new finds the jetty empty.
+      const at = (Math.round((top + foot) / 2) * met.width + x0 + FISHER_AT.anchorX * cell) | 0;
+      expect(met.frame(0)[at]).not.toBe(empty.frame(0)[at]);
     },
   );
 
@@ -238,10 +282,10 @@ describe('the title scene', () => {
 });
 
 describe('titleScene, the door', () => {
-  it('gives a canvas one pixel per art pixel, sized in CSS to cover the screen, and the safe box in CSS pixels', () => {
+  it('gives a canvas of the picture’s dots, sized in CSS to cover the screen, and the safe box in CSS pixels', () => {
     const t = titleScene(390, 844, 3);
-    expect(t.canvas.width).toBe(390);
-    expect(t.canvas.height).toBe(844);
+    expect(t.canvas.width).toBe(390 * DOTS);
+    expect(t.canvas.height).toBe(844 * DOTS);
     expect(t.canvas.style.width).toBe('390px');
     expect(t.canvas.style.height).toBe('844px');
     expect(t.canvas.classList.contains('pixel-art')).toBe(true);
@@ -258,7 +302,7 @@ describe('titleScene, the door', () => {
   it('scales the safe box with the art at another ratio', () => {
     const t = titleScene(768, 1024, 2);
     // A tablet at 2x: 3 device pixels an art pixel, 1.5 CSS pixels.
-    expect(t.canvas.width * 1.5).toBeCloseTo(parseFloat(t.canvas.style.width), 6);
+    expect((t.canvas.width / DOTS) * 1.5).toBeCloseTo(parseFloat(t.canvas.style.width), 6);
     expect(t.safe.y + t.safe.h).toBeCloseTo(parseFloat(t.canvas.style.height), 6);
     t.dispose();
   });

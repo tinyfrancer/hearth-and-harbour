@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import {
   FIRE2,
   FIRE2_FRAMES,
@@ -131,9 +132,9 @@ describe('the house drawn', () => {
   it('is one picture of the size it says, that opens up, fills and lights as it should', () => {
     const empty = housePixels(scene(), 'day');
     expect([empty.width, empty.height, empty.data.length]).toEqual([
-      HOUSE2_W,
-      HOUSE2_H,
-      HOUSE2_W * HOUSE2_H * 4,
+      HOUSE2_W * DETAIL,
+      HOUSE2_H * DETAIL,
+      HOUSE2_W * HOUSE2_H * DETAIL ** 2 * 4,
     ]);
     const rowOf = (time: 'day' | 'dusk', built: string[], shown = {}) =>
       housePixels(scene({ built, shown }), time).data;
@@ -141,9 +142,10 @@ describe('the house drawn', () => {
     const loft = changed(
       empty.data.filter((_, i) => i % 4 === 0),
       rowOf('day', ['loft']).filter((_, i) => i % 4 === 0),
-      HOUSE2_W,
+      HOUSE2_W * DETAIL,
     )!;
-    expect(loft.y0).toBeGreaterThanOrEqual(ROOMS2.loft.wall.y);
+    // A cell's print can lean into the one above it by half.
+    expect(loft.y0).toBeGreaterThanOrEqual((ROOMS2.loft.wall.y - 1) * DETAIL);
     expect(same(rowOf('dusk', ['hearth']), rowOf('day', ['hearth']))).toBe(false);
     // What is on show is in the picture; what is not of the art's is left out, never thrown on.
     const bare = rowOf('day', ['loft', 'cabinet']);
@@ -169,6 +171,6 @@ describe('the house drawn', () => {
     const frames = Array.from({ length: FIRE2_FRAMES }, (_, f) => firePixels(f, 'day').data);
     for (let f = 1; f < FIRE2_FRAMES; f++) expect(frames[f]).not.toEqual(frames[f - 1]);
     expect(firePixels(FIRE2_FRAMES, 'day').data).toEqual(frames[0]);
-    expect(frames[0]).toHaveLength(FIRE2.w * FIRE2.h * 4);
+    expect(frames[0]).toHaveLength(FIRE2.w * FIRE2.h * DETAIL ** 2 * 4);
   });
 });

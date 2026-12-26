@@ -28,7 +28,7 @@ import { BURROW_SPECIALS, burrowSpecialFrame } from './dungeon2/burrowCast';
 import { KING_SPECIALS, kingSpecial } from './dungeon2/badgerKing';
 import type { RgbaImage } from './raster';
 import { stamp, tgrid, type Picture2, type TGrid } from './town2/cells';
-import { pixelCanvas2 } from './town2/raster';
+import { DETAIL, pixelCanvas2 } from './town2/raster';
 import type { Palette2 } from './town2/ramps';
 
 function el(tag: string, className: string, text?: string): HTMLElement {
@@ -52,28 +52,24 @@ function row(pics: readonly { grid: TGrid; feetY?: number }[], gap = 6): Picture
   return { grid: g, glows: [] };
 }
 
-/** A whole RGBA image on a canvas at `scale` device pixels per art pixel. */
+/** A room as it was printed (`DETAIL` dots an art pixel), shown at `scale` device pixels per art pixel. */
 function rgbaCanvas(img: RgbaImage, scale: number, dpr: number, label: string): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.className = 'pixel-art';
   canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', label);
-  const w = deviceSize(img.width, scale, dpr);
-  const h = deviceSize(img.height, scale, dpr);
-  canvas.width = w;
-  canvas.height = h;
-  canvas.style.width = `${w / dpr}px`;
-  canvas.style.height = `${h / dpr}px`;
+  canvas.width = img.width;
+  canvas.height = img.height;
+  canvas.style.width = `${deviceSize(img.width / DETAIL, scale, dpr) / dpr}px`;
+  canvas.style.height = `${deviceSize(img.height / DETAIL, scale, dpr) / dpr}px`;
   if (typeof ImageData === 'undefined') return canvas;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return canvas;
-  const out = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < img.height * scale && y < h; y++)
-    for (let x = 0; x < img.width * scale && x < w; x++) {
-      const s = (Math.floor(y / scale) * img.width + Math.floor(x / scale)) * 4;
-      out.set(img.data.subarray(s, s + 4), (y * w + x) * 4);
-    }
-  ctx.putImageData(new ImageData(out, w), 0, 0);
+  canvas
+    .getContext('2d')
+    ?.putImageData(
+      new ImageData(img.data as Uint8ClampedArray<ArrayBuffer>, img.width, img.height),
+      0,
+      0,
+    );
   return canvas;
 }
 

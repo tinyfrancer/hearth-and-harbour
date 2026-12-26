@@ -45,6 +45,8 @@ export interface TitleLayout {
   readonly safe: Box;
   /** The row from which the water is kept calm (the menu's band, when the menu is under the town). */
   readonly calm: number;
+  /** The row the near jetty's deck is on. */
+  readonly deck: number;
 }
 
 /** The town's height above the waterline, chimney tops included (smoke rises above it). */
@@ -113,5 +115,7 @@ export function titleLayout(
     safe = { x: w - 12 - sideW, y: wl + 12, w: sideW, h: h - (wl + 12) };
     calm = wl + Math.round((h - wl) * 0.45);
   }
-  return { w, h, scale, cssPerArt, cx, wl, logoX, logoY, safe, calm };
+  // The jetty: its deck just over the menu's band, or near the foot when the menu is beside it.
+  const deck = calm === safe.y ? safe.y - 12 : h - 30;
+  return { w, h, scale, cssPerArt, cx, wl, logoX, logoY, safe, calm, deck };
 }

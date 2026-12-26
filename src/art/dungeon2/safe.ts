@@ -64,7 +64,7 @@ export const PORTRAIT2_SAFE: Readonly<Record<string, Box2>> = {
   ferryman: { x: 3, y: 0, w: 64, h: 56 },
   dock_rat: { x: 5, y: 5, w: 62, h: 51 },
   sand_crab: { x: 3, y: 3, w: 68, h: 53 },
-  thieving_gull: { x: 2, y: 10, w: 68, h: 46 },
+  thieving_gull: { x: 2, y: 11, w: 68, h: 45 },
   bramble_boar: { x: 3, y: 2, w: 66, h: 54 },
   footpad: { x: 6, y: 2, w: 64, h: 54 },
   grey_wolf: { x: 6, y: 3, w: 60, h: 53 },

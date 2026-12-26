@@ -1,12 +1,10 @@
 /**
- * The dusk sky: flat bands from the plum-navy zenith to the amber afterglow,
+ * The dusk sky: flat bands of one blue, thinned from the zenith to a last pale light,
  * the young moon, stars placed by hand where the sky is dark enough, and long
  * clouds lit from beneath that drift and loop.
  *
- * Bands are flat colours with a deliberate interlock where two meet (a row of
- * the lower colour in short dashes over a row of the upper in the gaps), so a
- * transition is a pixel artist's two rows, never a smooth gradient and never a
- * scatter of noise (the study's clumped edges read as mud at true size).
+ * Bands are flat colours that meet along long level reaches, a printer's wiped
+ * block: never a smooth gradient and never a scatter of noise.
  */
 import { hash, put, type TGrid } from '../town2/cells';
 import { tc, rampId, type TitleMat } from './ramps';
@@ -60,29 +58,21 @@ export function paintSky(g: TGrid, bottom: number, darkUntil = 0): number[] {
     const y1 = i + 1 < rows.length ? rows[i + 1]! : bottom;
     g.d.fill(tc(m, s), y0 * g.w, y1 * g.w);
   }
-  // The interlock at each band's top edge: short dashes of the lower band
-  // poke up a row, the upper band's colour hangs a row down in the gaps
-  // between them, spaced unevenly so it never reads as a zip.
+  // Each band's top edge, as a brush wipes the block: long level reaches that
+  // step a row or two up or down, never a row of teeth.
   for (let i = 1; i < BANDS.length; i++) {
     const y = rows[i]!;
-    if (y - rows[i - 1]! < 3) continue;
-    const [um, us] = BANDS[i - 1]!;
-    const [lm, ls] = BANDS[i]!;
-    let x = Math.floor(hash(i, 0, 77) * 6) - 6;
-    let k = 0;
-    while (x < g.w) {
-      // In the zenith, where neighbouring bands are close, a sparse single row
-      // is enough (a full interlock there reads as stripes behind the name).
-      const zenith = i < 8;
-      const dash = 2 + Math.floor(hash(i, k, 78) * 4);
-      const gap = (zenith ? 9 : 3) + Math.floor(hash(i, k, 79) * (zenith ? 12 : 7));
-      for (let j = 0; j < dash; j++) put(g, x + j, y - 1, tc(lm, ls));
-      // The upper colour hangs down under the middle of the gap.
-      if (!zenith)
-        for (let j = 1; j < gap - 1; j++)
-          if (hash(i, k, 80) < 0.7) put(g, x + dash + j, y, tc(um, us));
-      x += dash + gap;
-      k++;
+    if (y - rows[i - 1]! < 4) continue;
+    const upper = tc(...BANDS[i - 1]!);
+    const lower = tc(...BANDS[i]!);
+    let x = -Math.floor(hash(i, 0, 77) * 60);
+    let at = 0;
+    for (let k = 0; x < g.w; k++) {
+      const reach = 26 + Math.floor(hash(i, k, 78) * 90);
+      at = Math.max(-1, Math.min(1, at + (hash(i, k, 79) < 0.5 ? -1 : 1)));
+      for (let j = 0; j < reach; j++)
+        put(g, x + j, at < 0 ? y - 1 : y, at < 0 ? lower : at ? upper : lower);
+      x += reach;
     }
   }
   return rows;

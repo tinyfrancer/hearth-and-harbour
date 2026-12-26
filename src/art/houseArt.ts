@@ -1,8 +1,8 @@
 /**
  * The door to the house's inside (S18, src/art/house2/): the menus say, by
  * the game's own ids, what is built, what stands where, what is won, and get
- * back a picture of the whole house cut open, one pixel to an art pixel, to
- * draw at a whole scale. Unknown ids are left out, never thrown on.
+ * back a print of the whole house cut open, `DETAIL` dots to an art pixel, to
+ * draw at any scale. Unknown ids are left out, never thrown on.
  *
  * Nothing is lit or laid out here for the game to measure: where things are
  * is in house2/plan.ts, as numbers, and re-exported.
@@ -11,14 +11,14 @@ import { WARDROBE2, stackFigure } from './figure2/dress';
 import { outlineIn } from './figure2/engine';
 import { FIGURE2_ANCHOR_X, FIGURE2_SOLE_Y, ITEM_LAYERS2, characterBody2 } from './character2';
 import { itemIconPicture } from './icons';
-import { DAY, DUSK } from './palette';
-import { addGlow, colourPixels, shines, type Glow, type RgbaImage } from './raster';
+import { DAY, DUSK, GLOW_RGB } from './palette';
+import { rasterize, shines, type Glow, type RgbaImage } from './raster';
+import { shed } from './print/light';
 import { cell, matOf, stepOf, tgrid, type TGrid } from './town2/cells';
-import { colourCells } from './town2/raster';
+import { DETAIL, rasterize2 } from './town2/raster';
 import { paletteFor, type Mat, type TimeOfDay } from './town2/ramps';
 import { cabinetShine, fire, furnish, trophy } from './house2/pieces';
 import {
-  FIRE2,
   FIRE2_FRAMES,
   HOUSE2_H,
   HOUSE2_W,
@@ -88,27 +88,27 @@ export function standFigure(items: readonly string[]): TGrid {
   return outlineIn(g);
 }
 
-/** Lays one picture's pixels over another's at (x, y): whatever is drawn covers what was there. */
-function over(
-  out: Float64Array,
-  px: Float64Array,
-  w: number,
-  h: number,
-  x: number,
-  y: number,
-): void {
-  for (let j = 0; j < h; j++)
-    for (let i = 0; i < w; i++) {
-      const from = (j * w + i) * 4;
-      const to = (y + j) * HOUSE2_W + x + i;
-      if (!px[from + 3] || x + i < 0 || x + i >= HOUSE2_W || y + j < 0 || y + j >= HOUSE2_H)
-        continue;
-      for (let c = 0; c < 4; c++) out[to * 4 + c] = px[from + c]!;
+/** Lays one print over another with its corner at (x, y), in art pixels. */
+function over(out: RgbaImage, px: RgbaImage, x: number, y: number): void {
+  const x0 = x * DETAIL;
+  const y0 = y * DETAIL;
+  for (let j = 0; j < px.height; j++)
+    for (let i = 0; i < px.width; i++) {
+      const X = x0 + i;
+      const Y = y0 + j;
+      if (X < 0 || X >= out.width || Y < 0 || Y >= out.height) continue;
+      const from = (j * px.width + i) * 4;
+      const a = px.data[from + 3]! / 255;
+      if (!a) continue;
+      const to = (Y * out.width + X) * 4;
+      for (let c = 0; c < 3; c++)
+        out.data[to + c] = px.data[from + c]! * a + out.data[to + c]! * (1 - a);
+      out.data[to + 3] = Math.max(out.data[to + 3]!, px.data[from + 3]!);
     }
 }
 
-/** Adds a light to the room it is in and no other: a fire in the hall does not shine through the floor. */
-function lightRoom(out: Float64Array, glow: Glow): void {
+/** Sheds a light over the room it is in and no other: a fire in the hall does not shine through the floor. */
+function lightRoom(out: RgbaImage, glow: Glow): void {
   const { loft, hall, cellar } = ROOMS2;
   const [y0, y1] =
     glow.y < loft.floor[1]
@@ -116,16 +116,22 @@ function lightRoom(out: Float64Array, glow: Glow): void {
       : glow.y < hall.floor[1]
         ? [hall.wall.y, hall.floor[1]]
         : [cellar.wall.y, cellar.floor[1]];
-  const w = HOUSE2_W - 2 * WALL;
-  const h = y1 - y0;
-  const row = (y: number): number => ((y0 + y) * HOUSE2_W + WALL) * 4;
-  const room = new Float64Array(w * h * 4);
-  for (let y = 0; y < h; y++) room.set(out.subarray(row(y), row(y) + w * 4), y * w * 4);
-  addGlow(room, w, h, { ...glow, x: glow.x - WALL, y: glow.y - y0 });
-  for (let y = 0; y < h; y++) out.set(room.subarray(y * w * 4, (y + 1) * w * 4), row(y));
+  const w = (HOUSE2_W - 2 * WALL) * DETAIL;
+  const h = (y1 - y0) * DETAIL;
+  const row = (y: number): number => ((y0 * DETAIL + y) * out.width + WALL * DETAIL) * 4;
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) data.set(out.data.subarray(row(y), row(y) + w * 4), y * w * 4);
+  shed({ width: w, height: h, data }, DETAIL, {
+    x: glow.x - WALL,
+    y: glow.y - y0,
+    radius: glow.radius,
+    strength: glow.strength,
+    rgb: glow.rgb ?? GLOW_RGB,
+  });
+  for (let y = 0; y < h; y++) out.data.set(data.subarray(y * w * 4, (y + 1) * w * 4), row(y));
 }
 
-/** The whole house as pixels, 360 x 418, one to an art pixel. Pure: no canvas, no clock. */
+/** The whole house printed: 360 x 418 art pixels, `DETAIL` dots each. Pure: no canvas, no clock. */
 export function housePixels(scene: HouseScene, time: TimeOfDay): RgbaImage {
   const palette = paletteFor(time);
   const built = new Set(scene.built);
@@ -147,7 +153,7 @@ export function housePixels(scene: HouseScene, time: TimeOfDay): RgbaImage {
       .map(([, item]) => item);
     stampAt(g, standFigure(worn), STAND_AT.x - FIGURE2_ANCHOR_X, STAND_AT.y - FIGURE2_SOLE_Y);
   }
-  const out = colourCells({ grid: g, glows: [] }, palette);
+  const out = rasterize2({ grid: g, glows: [] }, palette, DETAIL);
 
   // Icons are the first scale's drawings, in the menus' own palette at this hour.
   for (const [id, spot] of Object.entries(SPOT2)) {
@@ -158,9 +164,7 @@ export function housePixels(scene: HouseScene, time: TimeOfDay): RgbaImage {
     const { w, h } = pic.grid;
     over(
       out,
-      colourPixels(pic, time === 'day' ? DAY : DUSK),
-      w,
-      h,
+      rasterize(pic, time === 'day' ? DAY : DUSK, DETAIL, false),
       Math.round(spot.x - w / 2),
       Math.round(spot.y - h / 2),
     );
@@ -168,18 +172,17 @@ export function housePixels(scene: HouseScene, time: TimeOfDay): RgbaImage {
   if (built.has('cabinet')) {
     const shine = tgrid(HOUSE2_W, HOUSE2_H);
     cabinetShine(shine);
-    over(out, colourCells({ grid: shine, glows: [] }, palette), HOUSE2_W, HOUSE2_H, 0, 0);
+    over(out, rasterize2({ grid: shine, glows: [] }, palette, DETAIL), 0, 0);
   }
   // Light falls on everything together, what is shown included.
   for (const glow of glows) if (shines(glow, palette)) lightRoom(out, glow);
-  return { width: HOUSE2_W, height: HOUSE2_H, data: Uint8ClampedArray.from(out) };
+  return out;
 }
 
-/** One frame of the fire, as pixels, for the box `FIRE2`. */
+/** One frame of the fire printed, for the box `FIRE2`. */
 export function firePixels(frame: number, time: TimeOfDay): RgbaImage {
   const f = ((Math.floor(frame) % FIRE2_FRAMES) + FIRE2_FRAMES) % FIRE2_FRAMES;
-  const px = colourCells({ grid: fire(f), glows: [] }, paletteFor(time));
-  return { width: FIRE2.w, height: FIRE2.h, data: Uint8ClampedArray.from(px) };
+  return rasterize2({ grid: fire(f), glows: [] }, paletteFor(time), DETAIL);
 }
 
 function stampAt(g: TGrid, s: TGrid, x: number, y: number): void {

@@ -1,8 +1,9 @@
+import type { Look } from '../art/character';
 import { h } from './dom';
 import { formatDuration } from './format';
 
 /**
- * The title screen (Cody chose "the harbour at dusk"; lane B draws it behind
+ * The title screen (Cody chose "the harbour at dusk"; the art lane draws it behind
  * `titleScene` in src/art/title.ts): the first thing on every cold start,
  * and a menu entry away. With no game, "Tap to begin" leads to making a
  * character; with one, "Continue" says whose game and how long it has been
@@ -25,6 +26,8 @@ export interface TitleOptions {
   name: string | null;
   /** How long the game has been left, if there is one. */
   awayMs: number | null;
+  /** The character as they look and what they wear, to stand in the picture; null with no game. */
+  hero?: { look: Partial<Look>; worn: readonly string[] } | null;
   /** The app's clock at the moment the title is shown. */
   now: number;
   /** Begin (no game) or continue (a game). */
@@ -48,7 +51,7 @@ interface Scene {
   dispose(): void;
 }
 
-export function titleScreen({ name, awayMs, now, go }: TitleOptions): TitleScreen {
+export function titleScreen({ name, awayMs, hero = null, now, go }: TitleOptions): TitleScreen {
   const fresh = name === null;
   const button = h(
     'button',
@@ -121,7 +124,7 @@ export function titleScreen({ name, awayMs, now, go }: TitleOptions): TitleScree
 
   void import('../art/title').then((art) => {
     if (gone) return;
-    make = art.titleScene;
+    make = (w, tall, dpr) => art.titleScene(w, tall, dpr, hero);
     frameMs = art.TITLE_FRAME_MS;
     build();
     if (typeof addEventListener === 'function') addEventListener('resize', resized);

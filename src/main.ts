@@ -1,5 +1,9 @@
-import '@fontsource/pixelify-sans/latin-400.css';
-import '@fontsource/pixelify-sans/latin-700.css';
+import '@fontsource/alegreya/latin-700-italic.css';
+import '@fontsource/alegreya/latin-800.css';
+import '@fontsource/alegreya/latin-900.css';
+import '@fontsource/alegreya-sans/latin-500.css';
+import '@fontsource/alegreya-sans/latin-700.css';
+import '@fontsource/alegreya-sans/latin-800.css';
 import './ui/styles.css';
 import './art/art.css';
 import './scene/scene.css';

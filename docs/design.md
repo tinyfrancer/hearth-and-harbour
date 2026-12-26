@@ -115,7 +115,7 @@ the first day.
 
 ## 11. Art
 
-Settled in session S0; the full rules are in `style-guide.md`. In short: bright, heroic pixel art that is not cute, at 1.5× detail in the world with 2× portraits for close-ups, a dusk palette for evenings and dungeons, and hand-posed figures. Claude draws everything as data in code; no imported sprites. Art is kept separate from game rules so it can be changed later.
+The look is **Ink and ember**: a harbour almanac, printed by hand and read by firelight. Menus are cream pages in dark ink, bound in night-blue cloth, because most of the game is read; the town and dungeons are its plates, hand-coloured prints in few flat inks with one dark line, because a fight on a phone has to be read at a glance; and one hot ink, the ember, is kept for what is burning, working or ready now. Figures are heroic rather than cute, and hand-posed. The full rules are in `style-guide.md`. Claude draws everything as data in code; no imported pictures. Art is kept separate from game rules so it can be changed later.
 
 ## 12. Lore **[Cody: fresh, lighter world; Claude writes it]**
 

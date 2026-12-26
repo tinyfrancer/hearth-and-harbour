@@ -28,27 +28,21 @@ import {
   dungeonTheme2,
   lightAt,
   lightGround2,
+  poolRag,
   type CavePalette,
   type DoorPiece2Picture,
   type DungeonTheme2,
   type Light2,
   type PropPicture2,
   type Tile2Kind,
+  underSea,
 } from '../art/dungeonArt2';
-import { addGlow, shines, type Glow } from '../art/raster';
-import {
-  at,
-  cell,
-  darker,
-  hash,
-  isMat,
-  stamp,
-  tgrid,
-  type Picture2,
-  type TGrid,
-} from '../art/town2/cells';
-import { noise } from '../art/town2/texture';
-import { rasterize2 } from '../art/town2/raster';
+import { shines, type Glow } from '../art/raster';
+import { lightAlone } from '../art/print/light';
+import { printByLevel, veilOf } from '../art/print/night';
+import { GLOW_RGB } from '../art/palette';
+import { at, cell, darker, stamp, tgrid, type Picture2, type TGrid } from '../art/town2/cells';
+import { DETAIL, rasterize2, type CutFrom } from '../art/town2/raster';
 import type { Image, Placed, Standing } from './draw';
 import type { Room } from './dungeon';
 import { DUNGEON, far } from './dungeonMetrics';
@@ -412,9 +406,8 @@ function intoHero(hero: Point, x: number, y: number, pool = HERO_POOL): number {
   );
 }
 
-/** Lane B's ragged edge for a pool (`lightGround2`), at a pixel: rings broken into clumps, never a dither. */
-const ragged = (x: number, y: number): number =>
-  (noise(x, y, 4, 211) - 0.5) * 2 * DUNGEON2_LIGHT.ragged + (hash(x, y, 7) - 0.5) * 0.04;
+/** Lane B's wandering edge for a pool (`lightGround2`), at a pixel. */
+const ragged = (x: number, y: number): number => poolRag(x, y, DUNGEON2_LIGHT.ragged);
 
 /** A pixel's shade on a darker day: in, at the edge of, or beyond every pool, edges ragged. */
 export function shadeAt(
@@ -447,32 +440,25 @@ export function litness(
   );
 }
 
-/** A colour taken toward the night by a shade. */
-function nightOf(d: Uint8ClampedArray, i: number, shade: Shade): void {
-  if (!shade) return;
-  const k = IN_THE_DARK[shade];
-  d[i] = d[i]! * k + NIGHT_RGB[0] * (1 - k);
-  d[i + 1] = d[i + 1]! * k + NIGHT_RGB[1] * (1 - k);
-  d[i + 2] = d[i + 2]! * k + NIGHT_RGB[2] * (1 - k);
+/** How much of its colour a dot keeps at a depth of the dark: whole numbers are shades, between them their edge. */
+function kept(depth: number): number {
+  if (depth <= 0) return 1;
+  if (depth < 1) return 1 + (IN_THE_DARK[1] - 1) * depth;
+  if (depth < 2) return IN_THE_DARK[1] + (IN_THE_DARK[2] - IN_THE_DARK[1]) * (depth - 1);
+  return IN_THE_DARK[2];
 }
 
-/**
- * Pixels of a picture whose top-left is at (`ox`, `oy`) in the room, each
- * taken toward the night by its shade (`shade(x, y)`, room pixels). In place.
- */
-export function darkenPixels(
-  data: Uint8ClampedArray,
-  w: number,
-  h: number,
-  ox: number,
-  oy: number,
-  shade: (x: number, y: number) => Shade,
-): void {
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = (y * w + x) * 4;
-      if (data[i + 3]) nightOf(data, i, shade(ox + x, oy + y));
-    }
+/** A print taken toward the night, each dot by its depth in the dark (`veilOf`). In place. */
+export function darken(data: Uint8ClampedArray, veil: Float32Array): void {
+  for (let i = 0; i < veil.length; i++) {
+    const depth = veil[i]!;
+    const to = i * 4;
+    if (depth <= 0 || !data[to + 3]) continue;
+    const k = kept(depth);
+    data[to] = data[to]! * k + NIGHT_RGB[0] * (1 - k);
+    data[to + 1] = data[to + 1]! * k + NIGHT_RGB[1] * (1 - k);
+    data[to + 2] = data[to + 2]! * k + NIGHT_RGB[2] * (1 - k);
+  }
 }
 
 /**
@@ -489,8 +475,8 @@ export interface NightRule {
   /** How far out (in pools' half-widths) a pool can change a pixel's level, its rag and all. */
   readonly reach: number;
   /**
-   * Cells as pixels, each at its level (`at`, in room pixels, the picture's
-   * top-left at `x`, `y`), glows and all; transparent where a cell is empty.
+   * Cells printed at `DETAIL`, each at its level (`at`, in room pixels, the
+   * picture's top-left at `x`, `y`), glows and all; bare where a cell is empty.
    */
   paint(
     pic: Picture2,
@@ -508,10 +494,12 @@ export const SHIFTED: NightRule = {
   levelAt: (lights, x, y) => shadeAt(lights, x, y),
   reach: POOL_EDGE + DUNGEON2_LIGHT.ragged + 0.03,
   paint(pic, palette, x, y, at) {
-    const data = rasterize2(pic, palette, 1).data;
-    const d = pic.grid.d;
-    for (let i = 0; i < d.length; i++) if (!d[i]) data[i * 4 + 3] = 0;
-    darkenPixels(data, pic.grid.w, pic.grid.h, x, y, (px, py) => Math.min(2, at(px, py)) as Shade);
+    const { w, h } = pic.grid;
+    const { data } = rasterize2(pic, palette, DETAIL, { from: { x0: x, y0: y }, halo: false });
+    const levels = new Uint8Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) levels[j * w + i] = Math.min(2, at(x + i, y + j));
+    darken(data, veilOf(levels, w, h, DETAIL));
     return data;
   },
   palette: () => null,
@@ -522,24 +510,11 @@ export const BURROW_NIGHT: NightRule = {
   levelAt: (lights, x, y) => burrowLevel2(lights, x, y),
   reach: BURROW_DARK_BANDS[2] + BURROW2_LIGHT.ragged + 0.03,
   paint(pic, palette, x, y, at) {
-    const { w, h, d } = pic.grid;
-    const out = new Float64Array(w * h * 4);
-    for (let j = 0; j < h; j++)
-      for (let i = 0; i < w; i++) {
-        const c = d[j * w + i]!;
-        if (!c) continue;
-        const rgb = burrowNight(at(x + i, y + j)).rgb;
-        const o = (j * w + i) * 4;
-        out[o] = rgb[c * 3]!;
-        out[o + 1] = rgb[c * 3 + 1]!;
-        out[o + 2] = rgb[c * 3 + 2]!;
-        out[o + 3] = 255;
-      }
-    for (const g of pic.glows) if (shines(g, palette)) addGlow(out, w, h, g);
-    const data = new Uint8ClampedArray(out.length);
-    for (let i = 0; i < out.length; i++) data[i] = out[i]!;
-    for (let i = 0; i < d.length; i++) if (!d[i]) data[i * 4 + 3] = 0;
-    return data;
+    const glows = pic.glows.filter((g) => shines(g, palette));
+    return printByLevel(pic, (i, j) => at(x + i, y + j), burrowNight, DETAIL, {
+      from: { x0: x, y0: y },
+      glows,
+    }).data;
   },
   palette: (level) => burrowNight(level),
 };
@@ -551,31 +526,18 @@ export const nightRule = (room: Room): NightRule =>
 /**
  * A dark room's ground made ready for what moves about in it, worked out
  * with the ground itself (in the worker): the shade the room's own pools
- * leave each pixel (`shadeAt`, ragged edges and all) and the ground as it
- * would be in a pool's light (`lit`, glows and all), beside the ground's
- * own cells and palette. His pool and the shadows cast in the dark are put
- * together from these by lookup each frame, never worked out a pixel at a
- * time from the lights (which cost a frame its budget). What a pixel would
- * be in his pool's heart (a step lighter) or at its edge is had from them by
- * sum (`heroLightPixels`): the light its glows add is the same at any step.
+ * leave each cell (`shade`), the same at every dot with its edges cut
+ * (`veil`), and the ground as it would be in a pool's light (`lit`, glows and
+ * all). His pool is put together from these by lookup each frame, never
+ * worked out a dot at a time from the lights (which cost a frame its budget).
  */
 export interface DarkLayers {
+  /** The room's size, in cells; `veil` and `lit` are `DETAIL` dots to each. */
   readonly w: number;
   readonly h: number;
   readonly shade: Uint8Array;
+  readonly veil: Float32Array;
   readonly lit: Uint8ClampedArray;
-  readonly cells: TGrid['d'];
-  readonly palette: CavePalette;
-  /** The palette of a pool's edge, for a rule painted by palettes; null for a shift of colour. */
-  readonly edge: CavePalette | null;
-}
-
-/** A cell a step lighter, as the heart of a pool lifts it (not a light, not wood); its own where not. */
-function heartCell(c: number): number {
-  const L = DUNGEON2_LIGHT;
-  return c && (c & 7) !== 6 && !isMat(c, 'wood')
-    ? (c & ~7) | Math.max(0, (c & 7) - L.heartSteps)
-    : c;
 }
 
 /** A pixel's shade where a dark room's pools and the hero's own meet: the lighter of the two. */
@@ -602,6 +564,10 @@ export class OwnLight {
   /** 0 the heart, 1 inside, 2 the edge, 3 beyond. */
   readonly mask: Uint8Array;
   readonly pool: number;
+  /** At every dot of the mask: how deep in the dark his light leaves it, 0 in it to 2 beyond it. */
+  readonly depth: Float32Array;
+  /** At every dot: how much of his light's heart falls there, 0 to 1. */
+  readonly heart: Float32Array;
   hero: Point = { x: 0, y: 0 };
   constructor(pool: number) {
     this.pool = pool;
@@ -617,6 +583,22 @@ export class OwnLight {
         const dy = j - this.ry;
         const u = intoHero({ x: 0, y: HERO_POOL_RISE }, dx + 0.5, dy + 0.5, pool) + ragged(dx, dy);
         this.mask[j * this.bw + i] = u < L.heart ? 0 : u < 1 ? 1 : u < POOL_EDGE ? 2 : 3;
+      }
+    const W = this.bw * DETAIL;
+    const H = this.bh * DETAIL;
+    this.depth = new Float32Array(W * H);
+    this.heart = new Float32Array(W * H);
+    // One dot's worth of `u`: how soft an edge is.
+    const soft = 1 / (DETAIL * pool);
+    const over = (u: number, edge: number): number =>
+      Math.max(0, Math.min(1, (u - edge) / soft + 0.5));
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++) {
+        const dx = (i + 0.5) / DETAIL - this.rx;
+        const dy = (j + 0.5) / DETAIL - this.ry;
+        const u = intoHero({ x: 0, y: HERO_POOL_RISE }, dx, dy, pool) + ragged(dx, dy);
+        this.depth[j * W + i] = over(u, 1) + over(u, POOL_EDGE);
+        this.heart[j * W + i] = 1 - over(u, L.heart);
       }
   }
   /** Where the mask lies in the room with him at `feet`: its top-left. */
@@ -914,11 +896,13 @@ function overlays(room: Room, g: TGrid, level: number, warn: boolean): void {
           tileAt(ground, col, row, { ...all, level: level + 1 }) !== 'sand') ||
           deepening(room, col, row, level));
       if (covering) {
-        // About to be under the sea (or to go deep): darkened in a checker, so it reads as the sea coming.
+        // About to be under the sea (or to go deep): cut in broad level strokes, so it reads as the sea coming.
         for (let j = 0; j < T; j++)
-          for (let i = j % 2; i < T; i += 2) {
-            const k = (y0 + j) * g.w + x0 + i;
-            g.d[k] = darker(g.d[k]!, 1);
+          for (let i = 0; i < T; i++) {
+            const x = x0 + i;
+            const y = y0 + j;
+            const row = y + 1.6 * Math.sin(x / 7) + 0.8 * Math.sin(x / 3.1 + 2);
+            if (((row % 6) + 6) % 6 < 3) g.d[y * g.w + x] = underSea(g.d[y * g.w + x]!);
           }
       }
     }
@@ -1009,10 +993,11 @@ export function groundWithDoors(
 const canPaint = (): boolean => typeof ImageData !== 'undefined' && typeof document !== 'undefined';
 
 /**
- * Cells in a cave's palette (the grotto's dusk unless said) onto a canvas of
- * their size, empty cells empty; taken toward the night first by `shade`
- * (its top-left in the room, and each room pixel's shade) where given, so
- * a dark picture is darkened before it is put down, never read back.
+ * Cells printed in a cave's palette (the grotto's dusk unless said) onto a
+ * canvas at `DETAIL`, empty cells empty; as they lie in the room where `shade`
+ * says where that is, and taken toward the night first where it has each room
+ * pixel's shade, so a dark picture is darkened before it is put down, never
+ * read back.
  */
 export function paintCells(
   pic: Picture2,
@@ -1021,30 +1006,25 @@ export function paintCells(
   shade?: {
     readonly x: number;
     readonly y: number;
-    at(x: number, y: number): number;
+    readonly at?: ((x: number, y: number) => number) | undefined;
     readonly rule?: NightRule;
   },
 ): HTMLCanvasElement | null {
   if (!canPaint()) return null;
-  const image = shade
-    ? {
-        width: pic.grid.w,
-        height: pic.grid.h,
-        data: (shade.rule ?? SHIFTED).paint(pic, palette, shade.x, shade.y, shade.at),
-      }
-    : rasterize2(pic, palette, 1);
-  const d = pic.grid.d;
-  for (let i = 0; i < d.length; i++) if (!d[i]) image.data[i * 4 + 3] = 0;
+  const data = shade?.at
+    ? (shade.rule ?? SHIFTED).paint(pic, palette, shade.x, shade.y, shade.at)
+    : rasterize2(pic, palette, DETAIL, {
+        halo: false,
+        ...(shade ? { from: { x0: shade.x, y0: shade.y } satisfies CutFrom } : {}),
+      }).data;
   const canvas = into ?? document.createElement('canvas');
-  if (canvas.width !== pic.grid.w) canvas.width = pic.grid.w;
-  if (canvas.height !== pic.grid.h) canvas.height = pic.grid.h;
+  const width = pic.grid.w * DETAIL;
+  const height = pic.grid.h * DETAIL;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.putImageData(
-    new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width, image.height),
-    0,
-    0,
-  );
+  ctx.putImageData(new ImageData(data as Uint8ClampedArray<ArrayBuffer>, width, height), 0, 0);
   return canvas;
 }
 
@@ -1122,7 +1102,9 @@ export function litPicture(
     { grid: pic.grid, glows: [...pic.glows, ...local] },
     undefined,
     palette,
-    near ? { x: box.x, y: box.y, at: (x, y) => rule.levelAt(near, x, y), rule } : undefined,
+    near
+      ? { x: box.x, y: box.y, at: (x, y) => rule.levelAt(near, x, y), rule }
+      : { x: box.x, y: box.y },
   );
   if (kept.size >= LIT_PICTURES_KEPT) kept.delete(kept.keys().next().value!);
   kept.set(k, image);
@@ -1169,7 +1151,7 @@ export function groundPixels(
   const { cells, doors } = groundWithDoors(room, level, warn);
   const steady = steadyGlows(room);
   const palette = themeOf(room).palette;
-  const data = rasterize2({ grid: cells, glows: steady }, palette, 1).data;
+  const data = rasterize2({ grid: cells, glows: steady }, palette, DETAIL).data;
   if (!isDark(room)) return { cells, data, doors, dark: null };
   // A darker day, a room of lanterns: beyond the pools the floor goes down toward the night,
   // and what the hero's own light and the shadows in the dark are made from is kept (`DarkLayers`).
@@ -1180,11 +1162,11 @@ export function groundPixels(
   for (let y = 0; y < cells.h; y++)
     for (let x = 0; x < cells.w; x++) shade[y * cells.w + x] = rule.levelAt(lights, x, y);
   let dark: Uint8ClampedArray;
+  const veil = veilOf(shade, cells.w, cells.h, DETAIL);
   if (rule === SHIFTED) {
-    // The colours of the ground as painted, taken toward the night: nothing painted twice.
+    // The colours of the ground as printed, taken toward the night: nothing printed twice.
     dark = lit.slice();
-    for (let i = 0; i < shade.length; i++)
-      if (dark[i * 4 + 3]) nightOf(dark, i * 4, shade[i]! as Shade);
+    darken(dark, veil);
   } else
     dark = rule.paint(
       { grid: cells, glows: steady },
@@ -1197,7 +1179,7 @@ export function groundPixels(
     cells,
     data: dark,
     doors,
-    dark: { w: cells.w, h: cells.h, shade, lit, cells: cells.d, palette, edge: rule.palette(1) },
+    dark: { w: cells.w, h: cells.h, shade, veil, lit },
   };
 }
 
@@ -1406,17 +1388,17 @@ export function roomLook(room: Room, painter: GroundPainter = groundOnTheSpot): 
     let still: StillPicture | null = null;
     if (data && canPaint()) {
       const canvas = document.createElement('canvas');
-      canvas.width = cells.w;
-      canvas.height = cells.h;
+      canvas.width = cells.w * DETAIL;
+      canvas.height = cells.h * DETAIL;
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.putImageData(
-          new ImageData(data as Uint8ClampedArray<ArrayBuffer>, cells.w, cells.h),
+          new ImageData(data as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height),
           0,
           0,
         );
         const list = standers();
-        for (const p of list) ctx.drawImage(p.image, p.x, p.y);
+        for (const p of list) ctx.drawImage(p.image, p.x * DETAIL, p.y * DETAIL);
         still = { still: canvas, standing: list };
       }
     }
@@ -1627,19 +1609,23 @@ function flickering(room: Room, glows: readonly Glow[]): Life[] {
       steps = [];
       flickerSteps.set(kept, steps);
       for (let i = 1; i <= FLICKER_STEPS; i++) {
-        const px = new Float64Array(size * size * 4);
-        addGlow(px, size, size, {
-          ...glow,
+        const light = lightAlone(size, size, DETAIL, {
           x: glow.x - x0,
           y: glow.y - y0,
+          radius: glow.radius,
           strength: (extra * i) / FLICKER_STEPS,
+          rgb: glow.rgb ?? GLOW_RGB,
         });
-        const data = new Uint8ClampedArray(px.length);
-        for (let j = 0; j < px.length; j++) data[j] = px[j]!;
         const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        canvas.getContext('2d')?.putImageData(new ImageData(data, size, size), 0, 0);
+        canvas.width = light.width;
+        canvas.height = light.height;
+        canvas
+          .getContext('2d')
+          ?.putImageData(
+            new ImageData(light.data as Uint8ClampedArray<ArrayBuffer>, light.width, light.height),
+            0,
+            0,
+          );
         steps.push(canvas);
       }
     };
@@ -1712,7 +1698,7 @@ export class CaveShadow {
       { grid: dark, glows: glowsIn(glows, box, palette) },
       this.canvas ?? undefined,
       palette,
-      shade ? { x: box.x, y: box.y, at: shade, rule } : undefined,
+      { x: box.x, y: box.y, at: shade, rule },
     );
     this.placed = this.canvas && { image: this.canvas, x: box.x, y: box.y };
     return this.placed;
@@ -1732,15 +1718,18 @@ export function ownLight(pool: number): OwnLight {
   return made;
 }
 
+/** The warm paper his light's heart lifts the floor toward, and by how much. */
+const HEART = { rgb: [255, 232, 178], by: 0.13 } as const;
+
 /**
  * The hero's own pool of light on a darker day, laid on the ground round his
- * feet over the room's dark: the floor as lane B's light leaves it, its
- * heart a step lighter, its edge a ring half as dark as the dark beyond,
- * ragged by lane B's rule for a pool's. Only where it is lighter than the
- * ground already is (a lantern's pool needs nothing of it), and never over
- * the ground an open door lights (`skip`). Put together by lookup from the
- * room's dark layers (`DarkLayers`) into `into` (its top-left `at`, its size
- * the mask's), pixels not drawn left clear. Pure; true if any is drawn.
+ * feet over the room's dark: the floor as its lights would leave it, its
+ * heart lifted a little, its edge a ring half as dark as the dark beyond.
+ * Only where it is lighter than the ground already is (a lantern's pool needs
+ * nothing of it), and never over the ground an open door lights (`skip`). Put
+ * together by lookup from the room's dark layers (`DarkLayers`) into `into`
+ * (its top-left `at`, its size the mask's at `DETAIL`), dots not drawn left
+ * clear. Pure; true if any is drawn.
  */
 export function heroLightPixels(
   dark: DarkLayers,
@@ -1749,48 +1738,35 @@ export function heroLightPixels(
   into: Uint8ClampedArray,
   skip?: readonly Box[],
 ): boolean {
-  const { bw, bh, mask } = own;
-  const k = IN_THE_DARK[1];
-  const rgb = dark.palette.rgb;
+  const { depth, heart } = own;
+  const W = own.bw * DETAIL;
+  const H = own.bh * DETAIL;
+  const roomW = dark.w * DETAIL;
+  const roomH = dark.h * DETAIL;
   let any = false;
-  for (let j = 0; j < bh; j++) {
-    const y = at.y + j;
-    for (let i = 0; i < bw; i++) {
-      const o4 = (j * bw + i) * 4;
-      into[o4 + 3] = 0;
-      const x = at.x + i;
-      const m = mask[j * bw + i]!;
-      if (m === 3 || x < 0 || y < 0 || x >= dark.w || y >= dark.h) continue;
-      const p = y * dark.w + x;
-      const ownShade = m === 2 ? 1 : 0;
-      if (ownShade >= dark.shade[p]!) continue;
-      const p4 = p * 4;
-      if (!dark.lit[p4 + 3]) continue;
-      if (skip && skip.some((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h))
-        continue;
-      if (m === 0) {
-        // The heart: the cell a step lighter, with the light its glows add (the lit pixel less
-        // its cell's own colour) on top.
-        const c = dark.cells[p]!;
-        const h = heartCell(c);
-        for (let ch = 0; ch < 3; ch++)
-          into[o4 + ch] = rgb[h * 3 + ch]! + (dark.lit[p4 + ch]! - rgb[c * 3 + ch]!);
-      } else if (ownShade === 1 && dark.edge) {
-        // At its edge, by a rule of palettes: the edge's colour of the cell, its glows' light on top.
-        const c = dark.cells[p]!;
-        const e = dark.edge.rgb;
-        for (let ch = 0; ch < 3; ch++)
-          into[o4 + ch] = e[c * 3 + ch]! + (dark.lit[p4 + ch]! - rgb[c * 3 + ch]!);
-      } else if (ownShade === 1) {
-        into[o4] = dark.lit[p4]! * k + NIGHT_RGB[0] * (1 - k);
-        into[o4 + 1] = dark.lit[p4 + 1]! * k + NIGHT_RGB[1] * (1 - k);
-        into[o4 + 2] = dark.lit[p4 + 2]! * k + NIGHT_RGB[2] * (1 - k);
-      } else {
-        into[o4] = dark.lit[p4]!;
-        into[o4 + 1] = dark.lit[p4 + 1]!;
-        into[o4 + 2] = dark.lit[p4 + 2]!;
+  for (let j = 0; j < H; j++) {
+    const y = at.y * DETAIL + j;
+    for (let i = 0; i < W; i++) {
+      const to = (j * W + i) * 4;
+      into[to + 3] = 0;
+      const x = at.x * DETAIL + i;
+      const d = depth[j * W + i]!;
+      if (d >= 2 || x < 0 || y < 0 || x >= roomW || y >= roomH) continue;
+      const from = y * roomW + x;
+      const cover = Math.min(1, 2 - d, dark.veil[from]! - d);
+      if (cover <= 0 || !dark.lit[from * 4 + 3]) continue;
+      if (skip) {
+        const cx = x / DETAIL;
+        const cy = y / DETAIL;
+        if (skip.some((b) => cx >= b.x && cx < b.x + b.w && cy >= b.y && cy < b.y + b.h)) continue;
       }
-      into[o4 + 3] = 255;
+      const k = kept(Math.min(1, d));
+      const lift = heart[j * W + i]! * HEART.by;
+      for (let c = 0; c < 3; c++) {
+        const v = dark.lit[from * 4 + c]! * k + NIGHT_RGB[c]! * (1 - k);
+        into[to + c] = v + (Math.max(v, HEART.rgb[c]!) - v) * lift;
+      }
+      into[to + 3] = cover * 255;
       any = true;
     }
   }
@@ -1816,7 +1792,8 @@ export class HeroLight {
     if (key === this.key && dark === this.lastDark) return this.placed;
     this.key = key;
     this.lastDark = dark;
-    const { bw, bh } = own;
+    const bw = own.bw * DETAIL;
+    const bh = own.bh * DETAIL;
     if (!this.pixels || this.pixels.width !== bw || this.pixels.height !== bh)
       this.pixels = new ImageData(bw, bh);
     if (!heroLightPixels(dark, own, tl, this.pixels.data, skip)) {

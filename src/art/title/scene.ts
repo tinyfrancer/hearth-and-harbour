@@ -1,26 +1,33 @@
 /**
- * The title scene as pixels: built once for a screen size, then any frame
+ * The title scene as a print: built once for a screen size, then any frame
  * painted as a pure function of the time passed in. Nothing here reads the
- * clock or keeps state between frames: every frame starts from the same
- * still layers and draws what moves on top, so a frame depends only on `ms`.
+ * clock or keeps state between frames: every frame starts from the same still
+ * sheet and lays what moves on top, so a frame depends only on `ms`.
+ *
+ * Everything is composed in the town's cells and printed `DOTS` dots to a cell
+ * by the town's own press: the land and the buildings like the scenery, the
+ * pier, the ship, the clouds and the name by the knife.
  *
  * Built once (on the first frame, or `build()`):
- * - `still`: the sky, the moon, the land and the town with their lights'
- *   halos, and the logotype, as packed pixels;
- * - `mirror`: what each water pixel mirrors, the row as far above the
- *   waterline (nearer things about their own waterlines), darkened and
- *   cooled, lights left bright and drawn out into streaks;
- * - the ripple pattern: which pixels of each water row break the mirror to
- *   show the water's own face, and which of those are lit lips;
- * - sprites for what stands in the water (the pier, the ship).
- * Each frame copies `still`, draws the clouds, stars, smoke and gulls where
- * the sky or land shows, the water row by row (each ripple band's mirror
- * shifted a pixel or two, its face a darker version of what it mirrors),
- * the sprites, the flag, the flickering lights and the buoy.
+ * - `still`: the sky, the moon, the land and the town, its lights shed over it,
+ *   and the name;
+ * - `mirror`: what each dot of the water shows, the row as far above the
+ *   waterline (nearer things about their own waterlines), a thicker pull of
+ *   the blue, its lights left bright and drawn out into dashes;
+ * - `ripples`: the strokes of each water row, long ones that taper at both
+ *   ends, in the water's own dark or the sky's pale;
+ * - `front`: the jetty nearest us, and whoever fishes from it.
+ * Each frame copies `still`, lays the clouds, stars, smoke and gulls over it,
+ * the water row by row, then what stands in it, the flag, the lights that
+ * flicker, the buoy and the jetty.
  */
-import { stamp, tgrid, hash, type TGrid } from '../town2/cells';
-import { TITLE_RGBA, rampId, unpack } from './ramps';
-import { addHalos, type Halo } from './light';
+import { hash, stamp, tgrid, type TGrid } from '../town2/cells';
+import { inkSet } from '../town2/raster';
+import { pressCut } from '../print/cut';
+import { press, type Pull } from '../print/press';
+import { shed } from '../print/light';
+import { TITLE_LABEL, TITLE_PALETTE, TITLE_RGBA, packRgb, rampId, unpack } from './ramps';
+import type { Halo } from './light';
 import { TOWN_RISE, titleLayout, type Box, type TitleLayout } from './layout';
 import { logotype } from './logo';
 import { isSky, makeClouds, paintMoon, paintSky, placeStars, starPixels, type Star } from './sky';
@@ -37,6 +44,12 @@ import {
 } from './land';
 import { houseSmall, smithySmall, tavernSmall, type Building, type Flicker } from './buildings';
 import { buoy, cargo, flagCells, gullCells, pier, quayLamp, ship } from './harbour';
+import { FISHER_AT, jetty } from './jetty';
+
+/** Dots a cell, as the town prints. */
+export const DOTS = 2;
+/** The jetty is nearer: each of its cells is this many of the town's. */
+export const NEAR = 2;
 
 /** Where things stand across, from the middle of the town. */
 const PLACE = {
@@ -52,7 +65,7 @@ const PLACE = {
   quayL: -196,
   quayR: 196,
   lamps: [-182, -36, 40, 176],
-  buoy: -140,
+  buoy: 104,
 } as const;
 
 /** One building as placed: its foot's columns and the ground row under it. */
@@ -63,12 +76,11 @@ export interface Placed {
   readonly ground: number;
 }
 
+/** A printed thing and where its top-left goes, in dots. */
 interface Sprite {
   readonly x: number;
   readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  readonly px: Uint32Array;
+  readonly pull: Pull;
 }
 
 interface Live {
@@ -82,40 +94,46 @@ interface Live {
 interface Built {
   readonly top: TGrid;
   readonly still: Uint32Array;
-  /** 1 where the still layer shows plain sky (clouds and stars may go there). */
+  /** 1 a cell where the still sheet shows plain sky (clouds and stars may go there). */
   readonly skyMask: Uint8Array;
-  /** 1 where the logotype is (nothing moving covers it). */
-  readonly logoMask: Uint8Array;
   readonly mirror: Uint32Array;
-  /** 1 where the water shows something standing in it or its mirror (not the town's). */
+  /** 1 a cell where the water shows something standing in it or its mirror (not the town's). */
   readonly near: Uint8Array;
-  /** Per water row: which look each column shows (0 mirror, 1 face, 2 lip), `RIPPLE_P` long. */
+  /** Per water row of dots: 0 the mirror, 1 a dark stroke, 2 a pale one, `RIPPLE_P` long. */
   readonly ripples: Uint8Array;
-  /** Per water row: its ripple band. */
+  /** Per water row of dots: its ripple band. */
   readonly bandOf: Uint16Array;
   readonly sprites: readonly Sprite[];
   readonly stars: readonly Star[];
-  readonly clouds: Int32Array;
+  readonly clouds: readonly Sprite[];
   readonly cloudPeriod: number;
   readonly smoke: readonly { x: number; y: number; dark: boolean }[];
   readonly live: readonly Live[];
-  readonly flag: { x: number; y: number };
-  readonly buoy: { x: number; wl: number; px: Uint32Array; w: number; h: number };
+  readonly flags: readonly Sprite[];
+  readonly gulls: readonly Pull[];
+  readonly buoy: Sprite;
   readonly gullY: readonly number[];
+  readonly front: Sprite;
   readonly placed: readonly Placed[];
   readonly ground: Uint8Array;
   readonly logo: Box;
 }
 
-/** The ripple pattern's period across: a power of two, wider than a phone. */
-const RIPPLE_P = 512;
-/** The most a ripple moves the mirror sideways, in art pixels. */
-export const RIPPLE_SHIFT = 3;
+/** Whoever fishes from the jetty: the frames of their loop, printed `DOTS * NEAR` dots a cell. */
+export interface Fisher {
+  readonly frames: readonly Pull[];
+  readonly frameMs: number;
+}
 
-/** How far ripple band `band` (at water row `d`) moves the mirror at time `t`. */
+/** The ripple pattern's period across, in dots: a power of two, wider than a phone. */
+const RIPPLE_P = 2048;
+/** The most a ripple moves the mirror sideways, in dots. */
+export const RIPPLE_SHIFT = 5;
+
+/** How far ripple band `band` (at water row `d`, in cells) moves the mirror at time `t`, in dots. */
 function rippleShift(band: number, d: number, t: number): number {
-  const amp = d < 4 ? 0 : d < 30 ? (band % 3 === 0 ? 0 : 1) : d < 140 ? 2 : RIPPLE_SHIFT;
-  const period = 2000 + Math.floor(hash(band, 1, 51) * 1600);
+  const amp = d < 4 ? 0 : d < 30 ? (band % 3 === 0 ? 1 : 2) : d < 140 ? 3 : RIPPLE_SHIFT;
+  const period = 2400 + Math.floor(hash(band, 1, 51) * 1800);
   const phase = hash(band, 2, 51);
   return Math.round(amp * Math.sin(((t / period + phase) % 1) * Math.PI * 2));
 }
@@ -123,17 +141,24 @@ function rippleShift(band: number, d: number, t: number): number {
 /** A title scene for one screen size; `frame(ms)` paints the picture at time `ms`. */
 export class TitleScene {
   readonly layout: TitleLayout;
-  /** The packed pixels of the last frame painted, `layout.w` by `layout.h`. */
+  /** The picture's size in dots. */
+  readonly width: number;
+  readonly height: number;
+  /** The packed dots of the last frame painted, `width` by `height`. */
   readonly pixels: Uint32Array;
+  private readonly fisher: Fisher | null;
   private built: Built | null = null;
 
-  constructor(widthCss: number, heightCss: number, dpr: number) {
+  constructor(widthCss: number, heightCss: number, dpr: number, fisher: Fisher | null = null) {
     const logo = logotype();
     this.layout = titleLayout(widthCss, heightCss, dpr, logo.w, logo.h);
-    this.pixels = new Uint32Array(this.layout.w * this.layout.h);
+    this.width = this.layout.w * DOTS;
+    this.height = this.layout.h * DOTS;
+    this.pixels = new Uint32Array(this.width * this.height);
+    this.fisher = fisher;
   }
 
-  /** The logotype's box, in art pixels. */
+  /** The name's box, in cells. */
   get logo(): Box {
     return this.build().logo;
   }
@@ -143,7 +168,7 @@ export class TitleScene {
     return this.build().placed;
   }
 
-  /** Whether the art pixel (x, y) was painted as ground a building may stand on. */
+  /** Whether the cell (x, y) was painted as ground a building may stand on. */
   isGround(x: number, y: number): boolean {
     const { w, wl } = this.layout;
     return x >= 0 && y >= 0 && x < w && y < wl && this.build().ground[y * w + x] === 1;
@@ -155,119 +180,120 @@ export class TitleScene {
     return x >= 0 && y >= 0 && x < w && y < wl ? (this.build().top.d[y * w + x] as number) : 0;
   }
 
-  /** The still layer's pixel at (x, y): everything that does not move, above the water. */
+  /** The still sheet's dot at (x, y): everything above the water that does not move. */
   stillAt(x: number, y: number): number {
-    return this.build().still[y * this.layout.w + x] as number;
+    return this.build().still[y * this.width + x] as number;
   }
 
-  /** Whether water pixel (x, y) shows the pier, the ship or their mirrors rather than the town's. */
+  /** Whether water cell (x, y) shows the pier, the ship or their mirrors rather than the town's. */
   isNear(x: number, y: number): boolean {
     return this.build().near[(y - this.layout.wl) * this.layout.w + x] === 1;
   }
 
   /** Builds the still layers now (the first frame does it if this is not called). */
   build(): Built {
-    this.built ??= build(this.layout);
+    this.built ??= build(this.layout, this.fisher !== null);
     return this.built;
   }
 
   /** Paints the frame for time `ms` into `pixels` and returns them. */
   frame(ms: number): Uint32Array {
     const b = this.build();
-    const { w, h, wl } = this.layout;
+    const { w, wl } = this.layout;
+    const W = this.width;
+    const H = this.height;
+    const WL = wl * DOTS;
     const F = this.pixels;
     F.set(b.still);
     const t = Math.max(0, ms);
 
-    // Clouds drift right a pixel every 1.6 s, round a strip wider than the screen.
-    const off = Math.floor(t / 1600) % b.cloudPeriod;
-    const lead = Math.floor((b.cloudPeriod - w) / 2);
-    const cl = b.clouds;
-    for (let k = 0; k < cl.length; k += 3) {
-      let x = (cl[k] as number) + off;
-      if (x >= b.cloudPeriod) x -= b.cloudPeriod;
-      x -= lead;
-      if (x < 0 || x >= w) continue;
-      const i = (cl[k + 1] as number) * w + x;
-      if (b.skyMask[i]) F[i] = cl[k + 2] as number;
+    // Clouds drift right a dot every 0.9 s, round a strip wider than the screen.
+    const period = b.cloudPeriod * DOTS;
+    const lead = Math.floor((period - W) / 2);
+    const overSky = (x: number, y: number): boolean =>
+      b.skyMask[Math.floor(y / DOTS) * w + Math.floor(x / DOTS)] === 1;
+    for (const c of b.clouds) {
+      const x = ((c.x + Math.floor(t / 900)) % period) - lead;
+      lay(F, W, WL, c.pull, x, c.y, overSky);
+      lay(F, W, WL, c.pull, x - period, c.y, overSky);
     }
     // Stars, where the sky still shows.
     for (const s of b.stars)
       for (const [dx, dy, step] of starPixels(s, t)) {
-        const x = s.x + dx;
-        const y = s.y + dy;
-        if (x < 0 || x >= w || y < 0) continue;
-        const i = y * w + x;
-        if (b.skyMask[i] && F[i] === b.still[i]) F[i] = TITLE_RGBA[STAR + step] as number;
+        // A point is a small square of dots; a bright one's arms are single dots.
+        const arm = dx !== 0 || dy !== 0;
+        const x = s.x * DOTS + (arm ? (dx > 0 ? 2 : dx < 0 ? -1 : 0) : 0);
+        const y = s.y * DOTS + (arm ? (dy > 0 ? 2 : dy < 0 ? -1 : 0) : 0);
+        const size = s.kind < 2 ? 2 : 1;
+        for (let j = 0; j < (dy ? 1 : size); j++)
+          for (let i = 0; i < (dx ? 1 : size); i++) {
+            const at = (y + j) * W + x + i;
+            if (x + i < 0 || x + i >= W || y + j < 0 || !overSky(x + i, y + j)) continue;
+            if (F[at] === b.still[at]) F[at] = TITLE_RGBA[STAR + step] as number;
+          }
       }
-    // Smoke from the chimneys, drifting right with the wind.
-    b.smoke.forEach((s, k) => smoke(F, b.logoMask, w, wl, s.x, s.y, s.dark, t, k));
+    // Smoke from the chimneys, leaning right with the wind.
+    b.smoke.forEach((s, k) => smoke(F, W, WL, s.x * DOTS, s.y * DOTS, s.dark, t, k));
     // Two gulls crossing the sky, flapping now and then between glides.
     b.gullY.forEach((gy, k) => {
       const v = k === 0 ? 8.5 : 6.2;
       const span = w + 60;
-      const x = Math.floor(((t * v) / 1000 + k * span * 0.55) % span) - 30;
-      const y = gy + Math.round(2.5 * Math.sin((t / 5200) * Math.PI * 2 + k * 2));
+      const x = ((t * v) / 1000 + k * span * 0.55) % span;
+      const y = gy + 2.5 * Math.sin((t / 5200) * Math.PI * 2 + k * 2);
       const cyc = (t + k * 1700) % 3600;
       const f = cyc < 1200 ? ([0, 1, 2, 1][Math.floor(cyc / 150) % 4] as number) : 1;
-      for (const [dx, dy, c] of gullCells(f)) {
-        const xx = x + dx;
-        const yy = y + dy;
-        if (xx < 0 || xx >= w || yy < 0 || yy >= wl) continue;
-        const i = yy * w + xx;
-        if (!b.logoMask[i]) F[i] = TITLE_RGBA[c] as number;
-      }
+      lay(F, W, WL, b.gulls[f]!, Math.round((x - 30) * DOTS), Math.round(y * DOTS), overSky);
     });
-    // The water, row by row: the mirror shifted by its ripple band, broken
-    // where a ripple shows its face (darker, cooler) or its lit lip.
+    // The water, row by row: the mirror shifted by its ripple band, broken by strokes.
     const P = RIPPLE_P;
-    for (let d = 0; d < h - wl; d++) {
+    for (let d = 0; d < H - WL; d++) {
       const band = b.bandOf[d] as number;
-      const sh = rippleShift(band, d, t);
-      const pace = 260 + Math.floor(hash(band, 3, 51) * 420);
+      const sh = rippleShift(band, d / DOTS, t);
+      const pace = 150 + Math.floor(hash(band, 3, 51) * 260);
       const dir = band % 2 === 0 ? 1 : -1;
       const scroll = (((Math.floor(t / pace) * dir) % P) + P) % P;
-      const row = d * w;
+      const row = d * W;
       const rip = d * P;
-      const out = (wl + d) * w;
-      for (let x = 0; x < w; x++) {
+      const out = (WL + d) * W;
+      for (let x = 0; x < W; x++) {
         const k = b.ripples[rip + ((x + scroll) & (P - 1))] as number;
-        if (k === 0) {
-          const sx = x + sh < 0 ? 0 : x + sh >= w ? w - 1 : x + sh;
-          F[out + x] = b.mirror[row + sx] as number;
-          continue;
-        }
-        // Halfway to the depth (a face) or to the afterglow (a lip): one shift and an add.
+        const sx = x + sh < 0 ? 0 : x + sh >= W ? W - 1 : x + sh;
+        const seen = b.mirror[row + sx] as number;
+        // Halfway to the depth (a dark stroke) or to the pale of the sky: one shift and an add.
         F[out + x] =
-          ((((b.mirror[row + x] as number) >>> 1) & 0x7f7f7f) + (k === 1 ? FACE_HALF : WARM_HALF)) |
-          ALPHA;
+          k === 0 ? seen : (((seen >>> 1) & 0x7f7f7f) + (k === 1 ? DARK_HALF : PALE_HALF)) | ALPHA;
       }
     }
-    // What stands in the water.
-    for (const s of b.sprites) blit(F, w, h, s);
-    // The flag, streaming.
-    const fr = Math.floor(t / 170) % 4;
-    for (const [dx, dy, c] of flagCells(fr)) {
-      const x = b.flag.x + dx;
-      const y = b.flag.y + dy;
-      if (x >= 0 && x < w && y >= 0 && y < h) F[y * w + x] = TITLE_RGBA[c] as number;
-    }
+    // What stands in the water, and the flag, streaming.
+    for (const s of b.sprites) lay(F, W, H, s.pull, s.x, s.y);
+    const flag = b.flags[Math.floor(t / 170) % b.flags.length]!;
+    lay(F, W, H, flag.pull, flag.x, flag.y);
     // Lights that flicker: a lamp gutters now and then, the forge's fire breathes.
     for (const l of b.live) {
       const fire = l.id === 40;
       const dim = hash(Math.floor(t / (fire ? 140 : 110)), l.id, 61) > (fire ? 0.55 : 0.93);
-      if (l.x >= 0 && l.x < w && l.y >= 0 && l.y < h) F[l.y * w + l.x] = dim ? l.b : l.a;
+      if (!dim || l.x < 0 || l.x >= w || l.y < 0 || l.y * DOTS >= H) continue;
+      for (let j = 0; j < DOTS; j++)
+        for (let i = 0; i < DOTS; i++) F[(l.y * DOTS + j) * W + l.x * DOTS + i] = l.b;
     }
-    // The buoy, bobbing a pixel either way, a ring of light water about its foot.
-    const bob = Math.round(Math.sin((t / 2600) * Math.PI * 2) * 1.2);
-    const by = b.buoy.wl - b.buoy.h + 2 + bob;
-    blit(F, w, h, { x: b.buoy.x, y: by, w: b.buoy.w, h: b.buoy.h, px: b.buoy.px });
-    const ringRow = b.buoy.wl + 1;
-    if (ringRow < h)
-      for (const dx of [-3, -2, b.buoy.w + 1, b.buoy.w + 2]) {
-        const x = b.buoy.x + dx;
-        if (x >= 0 && x < w) F[ringRow * w + x] = RING;
-      }
+    // The buoy, bobbing a dot or two either way.
+    const bob = Math.round(Math.sin((t / 2600) * Math.PI * 2) * 2);
+    lay(F, W, H, b.buoy.pull, b.buoy.x, b.buoy.y + bob);
+    // The jetty, and whoever fishes from it: their soles at the jetty's mark.
+    lay(F, W, H, b.front.pull, b.front.x, b.front.y);
+    const who = this.fisher;
+    if (who?.frames.length) {
+      const pull = who.frames[Math.floor(t / who.frameMs) % who.frames.length]!;
+      const cell = DOTS * NEAR;
+      lay(
+        F,
+        W,
+        H,
+        pull,
+        b.front.x + (FISHER_AT.x - FISHER_AT.anchorX) * cell,
+        b.front.y + (FISHER_AT.y - FISHER_AT.soleY) * cell,
+      );
+    }
     return F;
   }
 
@@ -277,65 +303,73 @@ export class TitleScene {
   }
 }
 
-function blit(F: Uint32Array, w: number, h: number, s: Sprite) {
-  for (let j = 0; j < s.h; j++) {
-    const y = s.y + j;
-    if (y < 0 || y >= h) continue;
-    for (let i = 0; i < s.w; i++) {
-      const p = s.px[j * s.w + i] as number;
-      const x = s.x + i;
-      if (p && x >= 0 && x < w) F[y * w + x] = p;
+/** Lays a print over a sheet of packed dots at (x, y), its soft edges mixed in, where `where` allows. */
+function lay(
+  F: Uint32Array,
+  W: number,
+  H: number,
+  pull: Pull,
+  x: number,
+  y: number,
+  where?: (x: number, y: number) => boolean,
+): void {
+  const { width, height, data } = pull;
+  for (let j = Math.max(0, -y); j < height && y + j < H; j++)
+    for (let i = Math.max(0, -x); i < width && x + i < W; i++) {
+      const p = (j * width + i) * 4;
+      const a = data[p + 3] as number;
+      if (!a || (where && !where(x + i, y + j))) continue;
+      const at = (y + j) * W + x + i;
+      const over = packRgb(data[p]!, data[p + 1]!, data[p + 2]!);
+      F[at] = a === 255 ? over : mix(F[at] as number, unpack(over), a / 255);
     }
-  }
 }
 
-const SMOKE = rampId('smoke') * 8;
 const STAR = rampId('star') * 8;
-const RING = TITLE_RGBA[rampId('skyLo') * 8 + 4] as number;
-/** The water's depth, which its face leans toward; the afterglow its lips catch. */
+/** The water's depth, which its dark strokes lean toward; the sky's pale its light ones catch. */
 const DEEP = unpack(TITLE_RGBA[rampId('skyHi') * 8 + 7] as number);
-const FACE = unpack(TITLE_RGBA[rampId('skyHi') * 8 + 5] as number);
-const WARM = unpack(TITLE_RGBA[rampId('skyLo') * 8 + 4] as number);
-const half = ([r, g, b]: readonly [number, number, number]) =>
-  ((b >> 1) << 16) | ((g >> 1) << 8) | (r >> 1);
-const FACE_HALF = half(FACE);
-const WARM_HALF = half(WARM);
+const half = (p: number): number => {
+  const [r, g, b] = unpack(p);
+  return ((b >> 1) << 16) | ((g >> 1) << 8) | (r >> 1);
+};
+const DARK_HALF = half(TITLE_RGBA[rampId('skyHi') * 8 + 6] as number);
+const PALE_HALF = half(TITLE_RGBA[rampId('skyLo') * 8 + 3] as number);
 const ALPHA = 0xff000000 | 0;
 
-/** Puffs rising from a chimney at (x, y): lit on the left, drifting right, thinning as they go. */
+/** Puffs rising from a chimney at (x, y), in two flat inks, leaning right and thinning as they go. */
 function smoke(
   F: Uint32Array,
-  logo: Uint8Array,
-  w: number,
-  wl: number,
+  W: number,
+  H: number,
   x: number,
   y: number,
   dark: boolean,
   t: number,
   k: number,
-) {
-  const n = 6;
-  const T = 4600 + k * 500;
-  for (let i = 0; i < n; i++) {
-    const age = t / T + i / n;
-    const a = age % 1;
-    const life = Math.floor(age);
-    const px = x + Math.pow(a, 1.25) * 19 + Math.sin(a * 5 + k) * 1.4;
-    const py = y - 1 - a * 34;
-    const r = 1.2 + a * 3.6;
-    for (let yy = Math.floor(py - r); yy <= py + r; yy++)
-      for (let xx = Math.floor(px - r); xx <= px + r; xx++) {
-        if (xx < 0 || xx >= w || yy < 0 || yy >= wl) continue;
-        const dx = (xx + 0.5 - px) / r;
-        const dy = (yy + 0.5 - py) / r;
-        if (dx * dx + dy * dy > 1) continue;
-        if (a > 0.5 && hash(xx, yy, i * 31 + life * 7 + k) < (a - 0.5) * 1.9) continue;
-        const i2 = yy * w + xx;
-        if (logo[i2]) continue;
-        const lit = -dx * 0.7 - dy * 0.5;
-        // Lit by the afterglow on its lower left: pale at first, greying as it thins.
-        const step = Math.max(1, Math.min(5, Math.round((dark ? 2.9 : 1.9) + a * 1.4 - lit * 1.1)));
-        F[i2] = TITLE_RGBA[SMOKE + step] as number;
+): void {
+  const n = 7;
+  const T = 5200 + k * 500;
+  // The oldest first, so each new puff sits in front of the last.
+  for (let i = n - 1; i >= 0; i--) {
+    const a = (t / T + i / n) % 1;
+    const px = x + (Math.pow(a, 1.25) * 19 + Math.sin(a * 5 + k) * 1.4) * DOTS;
+    const py = y - (1 + a * 34) * DOTS;
+    const r =
+      (1.3 + 3.4 * Math.sin(Math.min(1, a * 1.3) * Math.PI * 0.62)) *
+      DOTS *
+      (a > 0.8 ? (1 - a) * 5 : 1);
+    if (r < 0.6) continue;
+    const step = (dark ? 4 : 3) + (a > 0.5 ? 1 : 0);
+    const lit = unpack(TITLE_RGBA[STAR + step] as number);
+    const shade = unpack(TITLE_RGBA[STAR + step + 1] as number);
+    for (let yy = Math.max(0, Math.floor(py - r)); yy <= py + r && yy < H; yy++)
+      for (let xx = Math.max(0, Math.floor(px - r)); xx <= px + r && xx < W; xx++) {
+        const dx = xx + 0.5 - px;
+        const dy = yy + 0.5 - py;
+        const edge = r - Math.hypot(dx, dy) + 0.5;
+        if (edge <= 0) continue;
+        const ink = Math.hypot(dx + r * 0.45, dy + r * 0.4) < r * 0.95 ? lit : shade;
+        F[yy * W + xx] = mix(F[yy * W + xx] as number, ink, Math.min(1, edge));
       }
   }
 }
@@ -343,82 +377,57 @@ function smoke(
 /** The colour of a cell, or 0. */
 const rgba = (c: number): number => (c ? (TITLE_RGBA[c] as number) : 0);
 
-/** 1 for each ramp that is a light (lit glass, lamps, fire). */
-const LIGHT = new Uint8Array(TITLE_RGBA.length >> 3);
-for (const m of ['glass', 'lamp', 'fire'] as const) LIGHT[rampId(m)] = 1;
-const isLight = (c: number): boolean => c !== 0 && LIGHT[c >> 3] === 1;
-/** Per cell: 1 if it is a light, 1 if it is sky (tables, so the build's loops do no calls). */
+/** Per cell: 1 if it is a light (lit glass, lamps, fire), 1 if it is sky. */
 const LIGHT_CELL = new Uint8Array(TITLE_RGBA.length);
 const SKY_CELL = new Uint8Array(TITLE_RGBA.length);
-for (let c = 8; c < TITLE_RGBA.length; c++) {
-  LIGHT_CELL[c] = isLight(c) ? 1 : 0;
-  SKY_CELL[c] = isSky(c) ? 1 : 0;
-}
+for (const m of ['glass', 'lamp', 'fire'] as const)
+  LIGHT_CELL.fill(1, rampId(m) * 8, rampId(m) * 8 + 8);
+for (let c = 8; c < TITLE_RGBA.length; c++) SKY_CELL[c] = isSky(c) ? 1 : 0;
 
-/** Mixes a packed pixel toward an RGB colour by `f`. */
+/** Mixes a packed dot toward an RGB colour by `f`. */
 function mix(p: number, rgb: readonly [number, number, number], f: number): number {
   const r = p & 255;
   const g = (p >>> 8) & 255;
   const b = (p >>> 16) & 255;
-  return (
-    ((255 << 24) |
-      (((b + (rgb[2] - b) * f + 0.5) | 0) << 16) |
-      (((g + (rgb[1] - g) * f + 0.5) | 0) << 8) |
-      ((r + (rgb[0] - r) * f + 0.5) | 0)) >>>
-    0
+  return packRgb(
+    (r + (rgb[0] - r) * f + 0.5) | 0,
+    (g + (rgb[1] - g) * f + 0.5) | 0,
+    (b + (rgb[2] - b) * f + 0.5) | 0,
   );
 }
 
-/**
- * Each cell's colour in the water's mirror: lights as they are (a lamp's
- * glint a step softer), the sky a step darker, everything else two steps
- * darker, both cooled toward the sea.
- */
-const MIRROR_LUT: Uint32Array = (() => {
-  const out = new Uint32Array(TITLE_RGBA.length);
-  const sea = unpack(TITLE_RGBA[rampId('sea') * 8 + 4] as number);
-  const sky = new Set([rampId('skyHi'), rampId('skyLo')]);
-  for (let c = 8; c < out.length; c++) {
-    const ramp = c >> 3;
-    const s = c & 7;
-    if (LIGHT[ramp]) out[c] = TITLE_RGBA[(c & ~7) | Math.min(6, s + (s < 2 ? 1 : 0))] as number;
-    else if (sky.has(ramp))
-      out[c] = mix(TITLE_RGBA[(c & ~7) | Math.min(7, s + 1)] as number, sea, 0.18);
-    else out[c] = mix(TITLE_RGBA[(c & ~7) | Math.min(6, s + 2)] as number, sea, 0.22);
-  }
-  return out;
-})();
+/** How far toward the depth water row `d` of `rows` leans: the nearer, the less it mirrors. */
+const fade = (d: number, rows: number): number =>
+  Math.round(Math.min(0.62, 0.16 + (d / Math.max(1, rows)) * 0.6) * 12) / 12;
 
-/**
- * The colour cell `c` takes mirrored at water row `d` of `wh`: toward the
- * viewer the water mirrors less and shows more of its own depth.
- */
-export function mirrorColour(c: number, d: number, wh: number): number {
-  if (!c) return 0;
-  return fadeLut(fadeLevel(d, wh))[c] as number;
+/** Prints a grid of the title's cells: scenery by the press, or a thing on its own by the knife. */
+function pull(g: TGrid, detail: number, cut: boolean): Pull {
+  const { inks } = inkSet(TITLE_PALETTE);
+  const plate = { w: g.w, h: g.h, d: Uint16Array.from(g.d, (c) => TITLE_LABEL[c] as number) };
+  return cut ? pressCut(plate, inks, detail) : press(plate, inks, detail);
 }
 
-/** How far toward the depth row `d` of `wh` leans, in sixteenths (the fade is stepped, not smooth). */
-const fadeLevel = (d: number, wh: number): number =>
-  Math.round(Math.min(0.42, (d / Math.max(1, wh)) * 0.5) * 16);
-
-const FADES: Uint32Array[] = [];
-/** The mirror's colours for every cell at one fade level, made when first asked for. */
-function fadeLut(level: number): Uint32Array {
-  let lut = FADES[level];
-  if (!lut) {
-    lut = new Uint32Array(MIRROR_LUT.length);
-    for (let c = 8; c < lut.length; c++)
-      lut[c] = isLight(c)
-        ? (MIRROR_LUT[c] as number)
-        : mix(MIRROR_LUT[c] as number, DEEP, level / 16);
-    FADES[level] = lut;
-  }
-  return lut;
+const WARM = [255, 158, 72] as const;
+/** Sheds the title's halos over a print, in the town's flat rings. */
+function light(p: Pull, detail: number, halos: readonly Halo[], halo = true): void {
+  for (const h of halos)
+    shed(
+      p,
+      detail,
+      {
+        x: h.x,
+        y: h.y,
+        radius: h.r * 1.15,
+        strength: Math.min(0.7, h.strength * 1.5),
+        rgb: h.rgb ?? WARM,
+      },
+      halo,
+    );
 }
 
-function build(L: TitleLayout): Built {
+function build(L: TitleLayout, fished: boolean): Built {
   const { w, h, wl, cx } = L;
+  const W = w * DOTS;
   const f: LandFrame = { w, cx, wl };
   const top = tgrid(w, wl);
   const ground = new Uint8Array(w * wl);
@@ -430,7 +439,7 @@ function build(L: TitleLayout): Built {
   const rows = paintSky(top, skyBottom, logo.y + logo.h + 8);
   const last = top.d[(skyBottom - 1) * w] as number;
   top.d.fill(last, skyBottom * w, wl * w);
-  // The young moon, right of the logotype's lower word, low in the dark of the sky.
+  // The young moon, right of the name's lower word, low in the dark of the sky.
   const moonBox = paintMoon(
     top,
     Math.min(w - 16, cx + Math.round(logo.w / 2) + 22),
@@ -481,26 +490,16 @@ function build(L: TitleLayout): Built {
     for (const fl of q.flick) live.push(liveOf(fl, 0, 0));
   });
 
-  // The still layer: cells to colour, the halos added, the logotype on top.
-  const still = new Uint32Array(w * h);
+  // The still sheet: the cells printed, their light shed, and the name cut over them.
+  const sheet = pull(top, DOTS, false);
+  light(sheet, DOTS, halos);
+  const still = new Uint32Array(W * h * DOTS);
+  still.set(new Uint32Array(sheet.data.buffer));
   const skyMask = new Uint8Array(w * wl);
-  colourStill(top.d, still, skyMask);
-  addHalos(still, w, wl, halos);
+  for (let i = 0; i < skyMask.length; i++) skyMask[i] = SKY_CELL[top.d[i] as number] as number;
   for (let y = Math.max(0, moonBox.y); y < moonBox.y + moonBox.h; y++)
     for (let x = Math.max(0, moonBox.x); x < Math.min(w, moonBox.x + moonBox.w); x++)
       skyMask[y * w + x] = 0;
-  const logoMask = new Uint8Array(w * wl);
-  for (let j = 0; j < logoCells.h; j++)
-    for (let i = 0; i < logoCells.w; i++) {
-      const c = logoCells.d[j * logoCells.w + i] as number;
-      const x = logo.x + i;
-      const y = logo.y + j;
-      if (!c || x < 0 || x >= w || y < 0 || y >= wl) continue;
-      const k = y * w + x;
-      still[k] = rgba(c);
-      skyMask[k] = 0;
-      logoMask[k] = 1;
-    }
 
   // What stands in the water: the pier from the quay's front, the ship at anchor.
   const pr = pier(PLACE.pierLen);
@@ -524,147 +523,188 @@ function build(L: TitleLayout): Built {
     if (!underShip(l.x, l.y)) live.push(l);
   }
   for (const fl of sh.flicker) live.push(liveOf(fl, shX, shY));
-  const sprite = (g: TGrid, x: number, y: number): Sprite => {
-    const px = new Uint32Array(g.w * g.h);
-    for (let i = 0; i < px.length; i++) px[i] = rgba(g.d[i] as number);
-    // Halos light the sprites too: the lantern on the ship's stern, the lamp on the pier's planks.
-    addHalos(
-      px,
-      g.w,
-      g.h,
+  const standing = (g: TGrid, x: number, y: number): Sprite => {
+    const p = pull(g, DOTS, true);
+    light(
+      p,
+      DOTS,
       waterHalos.map((hl) => ({ ...hl, x: hl.x - x, y: hl.y - y })),
+      false,
     );
-    return { x, y, w: g.w, h: g.h, px };
+    return { x: x * DOTS, y: y * DOTS, pull: p };
   };
-  const sprites = [sprite(pr.g, prX, prY), sprite(sh.g, shX, shY)];
+  const sprites = [standing(pr.g, prX, prY), standing(sh.g, shX, shY)];
 
-  // The mirror's cells: each water row shows the row as far above the
-  // waterline; nearer things (the pier, the ship) mirrored about their own.
+  // The mirror: each water row shows the row as far above the waterline.
   const wh = h - wl;
-  const cells = new Int16Array(w * wh);
-  for (let d = 0; d < wh; d++) {
-    const sy = wl - 1 - d;
-    if (sy >= 0) cells.set(top.d.subarray(sy * w, sy * w + w), d * w);
-    else cells.copyWithin(d * w, (d - 1) * w, d * w);
+  const WH = wh * DOTS;
+  const WLd = wl * DOTS;
+  const mirror = new Uint32Array(W * WH);
+  for (let d = 0; d < WH; d++) {
+    const from = Math.max(0, WLd - 1 - d) * W;
+    const deep = fade(d, WH);
+    for (let x = 0; x < W; x++) mirror[d * W + x] = mirrored(still[from + x] as number, deep);
   }
+  // Nearer things (the pier, the ship) mirrored about their own waterlines.
   const near = new Uint8Array(w * wh);
   const mirrorNear = (s: Sprite, g: TGrid, gwl: number) => {
-    for (let j = 0; j < g.h; j++) {
-      // The sprite itself, where it stands in the water.
-      const d = s.y + j - wl;
-      if (d >= 0 && d < wh)
-        for (let i = 0; i < g.w; i++)
-          if (g.d[j * g.w + i] && s.x + i >= 0 && s.x + i < w) near[d * w + s.x + i] = 1;
-    }
-    // Row `gwl - 1 - j` of the drawing shows at water row `s.y + gwl + j`.
-    for (let j = 0; j < gwl; j++) {
-      const d = s.y + gwl + j - wl;
-      if (d < 0 || d >= wh) continue;
-      const sr = gwl - 1 - j;
-      for (let i = 0; i < g.w; i++) {
-        const c = g.d[sr * g.w + i] as number;
+    const { width, data } = s.pull;
+    for (let j = 0; j < gwl * DOTS; j++) {
+      const d = s.y + gwl * DOTS + j - WLd;
+      if (d < 0 || d >= WH) continue;
+      const deep = fade(d, WH);
+      for (let i = 0; i < width; i++) {
+        const p = ((gwl * DOTS - 1 - j) * width + i) * 4;
+        const a = data[p + 3] as number;
         const x = s.x + i;
-        if (!c || x < 0 || x >= w) continue;
-        cells[d * w + x] = c;
-        near[d * w + x] = 1;
+        if (!a || x < 0 || x >= W) continue;
+        const c = mirrored(packRgb(data[p]!, data[p + 1]!, data[p + 2]!), deep);
+        mirror[d * W + x] = mix(mirror[d * W + x] as number, unpack(c), a / 255);
       }
     }
+    const x0 = s.x / DOTS;
+    const y0 = s.y / DOTS;
+    for (let j = 0; j < g.h; j++)
+      for (let i = 0; i < g.w; i++) {
+        if (!g.d[j * g.w + i] || x0 + i < 0 || x0 + i >= w) continue;
+        for (const y of [y0 + j - wl, y0 + 2 * gwl - 1 - j - wl])
+          if (y >= 0 && y < wh) near[y * w + x0 + i] = 1;
+      }
   };
   mirrorNear(sprites[0]!, pr.g, pr.wl);
   mirrorNear(sprites[1]!, sh.g, sh.wl);
-  // A lit window mirrors as one patch of light: the bars and frame between
-  // lit panes are lost in the water's blur, so they take their neighbours' light.
-  // Lights are only in the town's band and the mirrors of the pier and the ship:
-  // the passes that look for them need go no further down the water than that.
-  const lit = Math.min(wh, Math.max(TOWN_RISE + 8, shY + sh.g.h * 2 - wl, prY + pr.g.h * 2 - wl));
-  fillLitBars(cells, w, lit);
-  const mirror = new Uint32Array(w * wh);
-  colourMirror(cells, mirror, w, wh);
-  streakLights(cells, mirror, w, wh, lit);
+  // Lights are drawn out in dashes; where they are is worked out in cells, a window's bars lost in the blur.
+  const lights = new Int16Array(w * wh);
+  for (let d = 0; d < Math.min(wh, TOWN_RISE + 8); d++)
+    for (let x = 0; x < w; x++)
+      if (!near[d * w + x]) lights[d * w + x] = top.d[(wl - 1 - d) * w + x] as number;
+  for (const [s, g, gwl] of [
+    [sprites[0]!, pr.g, pr.wl],
+    [sprites[1]!, sh.g, sh.wl],
+  ] as const)
+    for (let j = 0; j < gwl; j++)
+      for (let i = 0; i < g.w; i++) {
+        const y = s.y / DOTS + 2 * gwl - 1 - j - wl;
+        const x = s.x / DOTS + i;
+        const c = g.d[j * g.w + i] as number;
+        if (c && y >= 0 && y < wh && x >= 0 && x < w) lights[y * w + x] = c;
+      }
+  fillLitBars(lights, w, wh);
+  streakLights(lights, mirror, w, wh);
   // Pools of lamplight on the water under the pier's lamp and the ship's lantern.
-  addHalos(
-    mirror,
-    w,
-    wh,
+  const water: Pull = { width: W, height: WH, data: new Uint8ClampedArray(mirror.buffer) };
+  light(
+    water,
+    DOTS,
     waterHalos.map((hl) => ({
       ...hl,
-      y: hl.y - wl,
-      squash: 0.55,
-      r: hl.r * 1.25,
+      y: 2 * (wl + PLACE.shipWl) - hl.y - wl,
       strength: hl.strength * 0.5,
     })),
   );
 
-  // The ripples: bands two rows tall by the quay, deeper toward the viewer;
-  // in each, long runs of mirror broken by short runs of face, a band's top
-  // row lit as a lip. By the quay the mirror is nearly still; in the menu's
-  // band the runs are long and the lips few, so the button sits on calm water.
-  const bandOf = new Uint16Array(wh);
-  for (let d = 0, band = 0; d < wh; band++) {
-    const bh = d < 90 ? 2 : 3;
-    for (let j = 0; j < bh && d < wh; j++, d++) bandOf[d] = band;
+  // The ripples: bands of strokes thin by the quay, thicker toward us. By the quay the mirror is
+  // nearly still; in the menu's band the strokes are few, so the button sits on calm water.
+  const bandOf = new Uint16Array(WH);
+  const bandTop: number[] = [];
+  for (let d = 0, band = 0; d < WH; band++) {
+    bandTop.push(d);
+    const tall = 3 + Math.round((d / WH) * 5);
+    for (let j = 0; j < tall && d < WH; j++, d++) bandOf[d] = band;
   }
-  const calm = L.calm - wl;
-  const ripples = makeRipples(bandOf, wh, calm);
+  bandTop.push(WH);
+  const ripples = makeRipples(bandTop, WH, (L.calm - wl) * DOTS);
 
-  // The buoy, on the left, clear above the calm water.
+  // The buoy, on the right of the jetty's end, clear above the calm water.
   const bu = buoy();
-  const buoyPx = new Uint32Array(bu.w * bu.h);
-  for (let i = 0; i < buoyPx.length; i++) buoyPx[i] = rgba(bu.d[i] as number);
-  const buoyWl = Math.min(L.calm - 8, wl + Math.round((L.calm - wl) * 0.7));
-
-  // The clouds, as pixels on their strip: x, y and colour in threes.
+  const buoyWl = Math.min(L.calm - 8, wl + Math.round((L.calm - wl) * 0.66));
   const cloudPeriod = Math.max(w + 140, 540);
   const cloudTop = logo.y + logo.h + 8;
   const cloudBottom = Math.max(cloudTop + 20, wl - 112);
-  const cloudPx: number[] = [];
-  for (const c of makeClouds(cloudPeriod, cloudTop, cloudBottom))
-    for (let j = 0; j < c.g.h; j++)
-      for (let i = 0; i < c.g.w; i++) {
-        const cell = c.g.d[j * c.g.w + i] as number;
-        if (cell && c.y + j < wl) cloudPx.push((c.x + i) % cloudPeriod, c.y + j, rgba(cell));
-      }
+  const clouds = makeClouds(cloudPeriod, cloudTop, cloudBottom).map((c) => ({
+    x: c.x * DOTS,
+    y: c.y * DOTS,
+    pull: pull(c.g, DOTS, true),
+  }));
+
+  // The name last, over everything it stands before.
+  lay(still, W, WLd, pull(logoCells, DOTS, true), logo.x * DOTS, logo.y * DOTS);
+  for (let j = 0; j < logoCells.h; j++)
+    for (let i = 0; i < logoCells.w; i++)
+      if (logoCells.d[j * logoCells.w + i]) skyMask[(logo.y + j) * w + logo.x + i] = 0;
 
   const stars = placeStars(w, rows[9] ?? skyBottom, cx, [logo, moonBox]);
   const townTop = wl - 190;
   const gap = Math.max(10, townTop - (logo.y + logo.h));
   const gullY = [logo.y + logo.h + Math.round(gap * 0.45), logo.y + logo.h + Math.round(gap * 0.8)];
 
+  // The jetty nearest us, lit by the lantern on its post.
+  const j = jetty(Math.ceil(w / NEAR), Math.ceil((h - L.deck) / NEAR), fished);
+  const front = pull(j.g, DOTS * NEAR, false);
+  light(front, DOTS * NEAR, j.halos, false);
+  light(front, DOTS * NEAR, j.glow);
+
   return {
     top,
     still,
     skyMask,
-    logoMask,
     mirror,
     near,
     ripples,
     bandOf,
     sprites,
     stars,
-    clouds: Int32Array.from(cloudPx),
+    clouds,
     cloudPeriod,
     smoke: smokeAt,
     live,
-    flag: { x: shX + sh.flag.x, y: shY + sh.flag.y },
-    buoy: { x: cx + PLACE.buoy, wl: buoyWl, px: buoyPx, w: bu.w, h: bu.h },
+    flags: [0, 1, 2, 3].map((k) => {
+      const c = cellsOf(flagCells(k));
+      return {
+        x: (shX + sh.flag.x + c.x) * DOTS,
+        y: (shY + sh.flag.y + c.y) * DOTS,
+        pull: pull(c.g, DOTS, true),
+      };
+    }),
+    gulls: [0, 1, 2].map((k) => pull(cellsOf(gullCells(k)).g, DOTS, true)),
+    buoy: {
+      x: (cx + PLACE.buoy) * DOTS,
+      y: (buoyWl - bu.h + 2) * DOTS,
+      pull: pull(bu, DOTS, true),
+    },
     gullY,
+    front: { x: 0, y: L.deck * DOTS - j.deck * DOTS * NEAR, pull: front },
     placed,
     ground,
     logo,
   };
 }
 
-// The build's long loops, each in a small function of its own: a loop over
-// every pixel is compiled on its own as it runs, which is far quicker when the
-// function around it is small (the title's first frame waits on these).
+/** Loose cells gathered onto a grid just big enough, and where its corner is. */
+function cellsOf(list: readonly (readonly [number, number, number])[]): {
+  g: TGrid;
+  x: number;
+  y: number;
+} {
+  const xs = list.map((c) => c[0]);
+  const ys = list.map((c) => c[1]);
+  const x = Math.min(...xs) - 1;
+  const y = Math.min(...ys) - 1;
+  const g = tgrid(Math.max(...xs) - x + 2, Math.max(...ys) - y + 2);
+  for (const [i, j, c] of list) g.d[(j - y) * g.w + i - x] = c;
+  return { g, x, y };
+}
 
-/** Colours the cells above the water, and marks where plain sky shows. */
-function colourStill(d: Int16Array, still: Uint32Array, skyMask: Uint8Array): void {
-  for (let i = 0; i < d.length; i++) {
-    const c = d[i] as number;
-    still[i] = TITLE_RGBA[c] as number;
-    skyMask[i] = SKY_CELL[c] as number;
-  }
+/** A dot above the water as row `d` of `rows` of the water shows it (rows in dots). */
+export const mirrorDot = (p: number, d: number, rows: number): number => mirrored(p, fade(d, rows));
+
+/** A dot as the water shows it: a thicker pull of the blue, unless it is a light. */
+function mirrored(p: number, deep: number): number {
+  const r = p & 255;
+  const g = (p >>> 8) & 255;
+  const b = (p >>> 16) & 255;
+  if (r > 205 && r > b * 1.25) return mix(p, DEEP, deep * 0.3);
+  return mix(packRgb((r * 0.7) | 0, (g * 0.78) | 0, (b * 0.86) | 0), DEEP, deep);
 }
 
 /**
@@ -684,70 +724,67 @@ function fillLitBars(cells: Int16Array, w: number, wh: number): void {
   for (let k = 0; k < fills.length; k += 2) cells[fills[k] as number] = fills[k + 1] as number;
 }
 
-/** The mirror's colours, row by row at each row's fade. */
-function colourMirror(cells: Int16Array, mirror: Uint32Array, w: number, wh: number): void {
-  for (let d = 0; d < wh; d++) {
-    const lut = fadeLut(fadeLevel(d, wh));
-    for (let i = d * w; i < (d + 1) * w; i++) mirror[i] = lut[cells[i] as number] as number;
-  }
-}
-
 /**
- * Lights reflect as streaks: each lit pixel drawn out downward in dashes,
- * longer further from the shore, a wobbling column of light.
+ * Lights reflect as ladders: each lit cell drawn out downward in level dashes
+ * with water between them, longer further from the shore, breaking up as they go.
  */
-function streakLights(
-  cells: Int16Array,
-  mirror: Uint32Array,
-  w: number,
-  wh: number,
-  rows: number,
-): void {
-  for (let i = 0; i < w * rows; i++) {
+function streakLights(cells: Int16Array, mirror: Uint32Array, w: number, wh: number): void {
+  const W = w * DOTS;
+  for (let i = 0; i < cells.length; i++) {
     const c = cells[i] as number;
     if (!LIGHT_CELL[c] || (c & 7) > 3) continue;
     const d = (i / w) | 0;
     const x = i - d * w;
-    const len = 2 + Math.round(d * 0.1);
+    const len = 3 + Math.round(d * 0.16);
     for (let j = 1; j <= len; j++) {
       const dd = d + j;
-      // B17: a light's columns break together (the gaps were staggered column by column, so a
-      // lamp's streak read as a hook when enlarged).
-      if (dd >= wh || dd % 3 === 2 || hash(x >> 2, dd, 71) < j / (len + 3)) continue;
-      mirror[dd * w + x] = TITLE_RGBA[
-        (c & ~7) | Math.min(4, (c & 7) + (j > len / 2 ? 2 : 1))
-      ] as number;
+      // A light's columns break together, so its dashes are whole.
+      if (dd >= wh || dd % 2 === 0 || hash(x >> 3, dd, 71) < (j / (len + 3)) * 0.8) continue;
+      const ink = TITLE_RGBA[(c & ~7) | Math.min(4, (c & 7) + (j > len / 2 ? 2 : 1))] as number;
+      const lean = Math.round((hash(x >> 3, dd, 72) - 0.5) * 3);
+      for (let v = 0; v < DOTS; v++)
+        for (let u = 0; u < DOTS; u++) {
+          const at = x * DOTS + u + lean;
+          if (at >= 0 && at < W) mirror[(dd * DOTS + v) * W + at] = ink;
+        }
     }
   }
 }
 
 /**
- * The ripple pattern: in each band, long runs of mirror broken by short runs
- * of face, a band's top row lit as a lip. By the quay the mirror is nearly
- * still; in the menu's band (from row `calm`) the runs are long and the lips few.
+ * The ripples, as the graver leaves them: in each band long level strokes,
+ * full in the middle and drawn to a point at both ends, dark ones and here and
+ * there a pale one; from row `calm` on, few.
  */
-function makeRipples(bandOf: Uint16Array, wh: number, calm: number): Uint8Array {
-  const ripples = new Uint8Array(wh * RIPPLE_P);
-  for (let d = 0; d < wh; d++) {
-    const band = bandOf[d] as number;
-    const first = d === 0 || bandOf[d - 1] !== band;
-    const inCalm = d >= calm;
-    const onBase = d < 6 ? 90 : inCalm ? 46 : 22 + 14 * (d / Math.max(1, calm));
-    const offBase = d < 6 ? 1 : inCalm ? 3 : 2 + 3 * (d / Math.max(1, calm));
-    const look = first && d > 3 && hash(band, 9, 81) < (inCalm ? 0.25 : 0.7) ? 2 : 1;
-    let x = Math.floor(hash(band, 4, 81) * 20);
-    for (let k = 0; x < RIPPLE_P; k++) {
-      x += Math.round(onBase * (0.45 + hash(band, k, 82)));
-      const len = Math.max(1, Math.round(offBase * (0.5 + hash(band, k, 83))));
-      ripples.fill(
-        look,
-        d * RIPPLE_P + Math.min(RIPPLE_P, x),
-        d * RIPPLE_P + Math.min(RIPPLE_P, x + len),
-      );
+function makeRipples(bandTop: readonly number[], rows: number, calm: number): Uint8Array {
+  const out = new Uint8Array(rows * RIPPLE_P);
+  for (let band = 0; band + 1 < bandTop.length; band++) {
+    const y0 = bandTop[band]!;
+    const tall = bandTop[band + 1]! - y0;
+    const far = Math.min(1, y0 / Math.max(1, calm));
+    const quiet = y0 >= calm;
+    let x = Math.floor(hash(band, 4, 81) * 160);
+    for (let k = 0; ; k++) {
+      x += Math.round((quiet ? 320 : 40 + 110 * far) * (0.4 + 1.2 * hash(band, k, 82)));
+      const len = Math.round((quiet ? 90 : 14 + 60 * far) * (0.5 + hash(band, k, 83)));
+      if (x + len >= RIPPLE_P) break;
+      const ink = hash(band, k, 84) < (quiet ? 0.2 : 0.34) ? 2 : 1;
+      const thick = Math.max(1, Math.min(tall - 1, 1 + Math.round(far * 2.4 * hash(band, k, 85))));
+      const mid = y0 + (tall - 1) / 2;
+      for (let y = y0; y < y0 + tall && y < rows; y++) {
+        const off = Math.abs(y - mid) / (thick / 2 + 0.01);
+        if (off > 1) continue;
+        const reach = (len / 2) * Math.sqrt(1 - off * off * 0.96);
+        out.fill(
+          ink,
+          y * RIPPLE_P + Math.round(x + len / 2 - reach),
+          y * RIPPLE_P + Math.round(x + len / 2 + reach),
+        );
+      }
       x += len;
     }
   }
-  return ripples;
+  return out;
 }
 
 function liveOf(f: Flicker, x: number, y: number): Live {

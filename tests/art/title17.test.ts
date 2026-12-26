@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TitleScene } from '../../src/art/title/scene';
+import { DOTS, TitleScene } from '../../src/art/title/scene';
 import { gullCells } from '../../src/art/title/harbour';
 
 const SIZES: readonly [number, number, number][] = [
@@ -17,9 +17,11 @@ describe('the title (B17)', () => {
       const b = s.build();
       const smithy = s.placed.find((p) => p.id === 'smithy')!;
       const tavern = s.placed.find((p) => p.id === 'tavern')!;
-      // The flag is 11 wide from its hoist: wholly between the tavern and the smithy.
-      expect(b.flag.x + 11).toBeLessThan(smithy.x0);
-      expect(b.flag.x).toBeGreaterThan(tavern.x1);
+      // However it streams, it is wholly between the tavern and the smithy.
+      for (const flag of b.flags) {
+        expect(flag.x + flag.pull.width).toBeLessThan((smithy.x0 + 1) * DOTS);
+        expect(flag.x).toBeGreaterThan(tavern.x1 * DOTS);
+      }
     },
   );
 

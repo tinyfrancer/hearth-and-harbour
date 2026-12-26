@@ -13,32 +13,7 @@ import { fightArtFor, fightExtra, fightFigures, FIGHT_COLOURS } from '../../src/
 import { bodyMid, foeKind } from '../../src/scene/foes';
 import { roomLook } from '../../src/scene/grottoArt';
 import { beginCave, CAVE, novice } from './caveBot';
-
-/** A canvas that only counts the pixels filled through it, by colour. */
-function counting(): { ctx: CanvasRenderingContext2D; filled: Map<string, Set<string>> } {
-  const filled = new Map<string, Set<string>>();
-  let colour = '';
-  const ctx = new Proxy(
-    {},
-    {
-      get(_t, k) {
-        if (k === 'fillRect')
-          return (x: number, y: number, w: number, h: number) => {
-            const set = filled.get(colour) ?? new Set<string>();
-            for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) set.add(`${x + i} ${y + j}`);
-            filled.set(colour, set);
-          };
-        if (k === 'measureText') return () => ({ width: 10 });
-        return () => {};
-      },
-      set(_t, k, v) {
-        if (k === 'fillStyle') colour = String(v);
-        return true;
-      },
-    },
-  ) as unknown as CanvasRenderingContext2D;
-  return { ctx, filled };
-}
+import { counting } from './countingCtx';
 
 /** The cave's boss room with the snapper at `at` facing `facing`, targeted, the hero at `hero`. */
 function snapperRun(facing: 'left' | 'right', hero = { x: 200, y: 140 }): { run: Run; foe: Foe } {

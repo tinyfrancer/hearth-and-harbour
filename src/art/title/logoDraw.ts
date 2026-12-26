@@ -1,11 +1,9 @@
 /**
- * How the logotype is drawn: HEARTH over HARBOUR in gilded Roman capitals, a small cream
- * uncial ampersand between them on a short gold rule. Taken from the approved
- * title study (study/title-and-icon/glyphs.ts, logo.ts, lockups.ts), trimmed
- * to this one lockup: the letters are shapes on a 100-unit cap height sampled
- * at pixel centres, then lit as gold leaf standing proud (the town's bevel),
- * lined in gilt's darkest step, rimmed in navy and given a drop shadow so it
- * holds over the sky at any height.
+ * How the logotype is drawn: HEARTH over HARBOUR in Roman capitals, a
+ * broad-nib ampersand between them. Taken from the approved title study
+ * (study/title-and-icon/glyphs.ts), trimmed to this one lockup: the letters
+ * are shapes on a 100-unit cap height sampled at pixel centres, printed flat
+ * as a block prints them.
  *
  * This is the drawing; the game shows its output, baked into logoData.ts
  * (the letters take far longer to sample than the whole scene takes to
@@ -17,8 +15,6 @@
  * letters are spaced by their shapes (round and diagonal sides closer, two
  * stems further) rather than one gap, and the two words share a width.
  */
-import { bevel, FLAT_LIGHT } from '../town2/cells';
-import { clumps } from '../town2/texture';
 import { tc, type TitleMat } from './ramps';
 import type { Cells } from './logo';
 
@@ -357,95 +353,18 @@ const cput = (g: Cells, x: number, y: number, c: number) => {
   if (x >= 0 && y >= 0 && x < g.w && y < g.h) g.d[y * g.w + x] = c;
 };
 
-/** Gold leaf standing proud: banded like polished metal, lit from the upper left. */
-function gilt(m: Mask): Cells {
-  const lit = bevel(m.d, m.w, m.h, 2.2);
-  const g = cells(m.w, m.h);
-  for (let y = 0; y < m.h; y++)
-    for (let x = 0; x < m.w; x++) {
-      if (!mget(m, x, y)) continue;
-      const f = (y + 0.5) / m.h;
-      // Bright top, a dark band just below the middle, a warm bounce at the foot.
-      const band =
-        f < 0.42
-          ? 1.3 + f * 1.6
-          : f < 0.5
-            ? 3.4
-            : f < 0.72
-              ? 3.0 - (f - 0.5) * 2.5
-              : 2.2 + (f - 0.72) * 3;
-      let t = band + (1.4 * (FLAT_LIGHT - (lit[y * m.w + x] as number))) / 0.5;
-      t += (clumps(x, y, 9) - 0.5) * 0.4;
-      cput(g, x, y, tc('gilt', Math.max(0, Math.min(5, Math.round(t)))));
-    }
-  glints(m, g, 'gilt');
-  return g;
-}
-
-/** Limewash cream, softly lit: the ampersand. */
-function cream(m: Mask): Cells {
-  const lit = bevel(m.d, m.w, m.h, 2);
-  const g = cells(m.w, m.h);
-  for (let y = 0; y < m.h; y++)
-    for (let x = 0; x < m.w; x++) {
-      if (!mget(m, x, y)) continue;
-      const t =
-        1 + ((y + 0.5) / m.h) * 1.4 + (1.2 * (FLAT_LIGHT - (lit[y * m.w + x] as number))) / 0.5;
-      cput(g, x, y, tc('parch', Math.max(0, Math.min(4, Math.round(t)))));
-    }
-  return g;
-}
-
-/** The brightest step on each stroke's upper-left corner. */
-function glints(m: Mask, g: Cells, mat: TitleMat) {
+/**
+ * Letters as a block prints them: one flat ink, no rim and no shadow, and
+ * under every edge the cut's own thickness, `deep` rows of it, lit by the
+ * town below.
+ */
+function printed(m: Mask, mat: TitleMat, deep: number): Cells {
+  const g = cells(m.w, m.h + deep);
   for (let y = 0; y < m.h; y++)
     for (let x = 0; x < m.w; x++)
-      if (
-        mget(m, x, y) &&
-        !mget(m, x - 1, y) &&
-        !mget(m, x, y - 1) &&
-        mget(m, x + 1, y) &&
-        mget(m, x, y + 1)
-      )
-        cput(g, x, y, tc(mat, 0));
-}
-
-/** Grows a mask by one pixel on every side (4-connected). */
-function grow(m: Mask): Mask {
-  const n = mask(m.w + 2, m.h + 2);
-  for (let y = 0; y < n.h; y++)
-    for (let x = 0; x < n.w; x++) {
-      const px = x - 1;
-      const py = y - 1;
-      if (
-        mget(m, px, py) ||
-        mget(m, px - 1, py) ||
-        mget(m, px + 1, py) ||
-        mget(m, px, py - 1) ||
-        mget(m, px, py + 1)
-      )
-        n.d[y * n.w + x] = 1;
-    }
-  return n;
-}
-
-/** Letters with their line (gilt's darkest), a navy rim and a navy drop shadow beneath. */
-function framed(letters: Cells, m: Mask, line: number, drop: number): Cells {
-  const lineM = grow(m);
-  const rimM = grow(lineM);
-  const g = cells(rimM.w + drop, rimM.h + drop);
-  for (let y = 0; y < rimM.h; y++)
-    for (let x = 0; x < rimM.w; x++)
-      if (mget(rimM, x, y)) for (let k = 1; k <= drop; k++) cput(g, x + k, y + k, tc('navy', 7));
-  for (let y = 0; y < rimM.h; y++)
-    for (let x = 0; x < rimM.w; x++) if (mget(rimM, x, y)) cput(g, x, y, tc('navy', 6));
-  for (let y = 0; y < lineM.h; y++)
-    for (let x = 0; x < lineM.w; x++) if (mget(lineM, x, y)) cput(g, x + 1, y + 1, line);
-  for (let y = 0; y < letters.h; y++)
-    for (let x = 0; x < letters.w; x++) {
-      const c = letters.d[y * letters.w + x] as number;
-      if (c) cput(g, x + 2, y + 2, c);
-    }
+      if (mget(m, x, y)) for (let k = 1; k <= deep; k++) cput(g, x, y + k, tc(mat, 5));
+  for (let y = 0; y < m.h; y++)
+    for (let x = 0; x < m.w; x++) if (mget(m, x, y)) cput(g, x, y, tc(mat, 1));
   return g;
 }
 
@@ -463,41 +382,15 @@ const LOGO_CAP = 40;
 /** HEARTH / & / HARBOUR, centred on one another, in cells (title ramps). */
 export function drawLogotype(): Cells {
   const cap = LOGO_CAP;
-  const drop = 3;
-  const aM = capsWord('HEARTH', cap);
-  const bM = capsWord('HARBOUR', cap);
-  const a = framed(gilt(aM), aM, tc('gilt', 6), drop);
-  const b = framed(gilt(bM), bM, tc('gilt', 6), drop);
-  const ampM = ampMask(Math.round(cap * 0.42));
-  const amp = framed(cream(ampM), ampM, tc('parch', 6), 2);
+  const a = printed(capsWord('HEARTH', cap), 'gilt', 2);
+  const b = printed(capsWord('HARBOUR', cap), 'gilt', 2);
+  const amp = printed(ampMask(Math.round(cap * 0.5)), 'parch', 1);
   const w = Math.max(a.w, b.w);
-  const ampH = Math.round(cap * 0.55);
-  const gap = 2;
-  const h = a.h + ampH + b.h + gap * 2;
-  const out = cells(w, h);
+  const gap = 6;
+  const out = cells(w, a.h + amp.h + b.h + gap * 2);
   stampCells(out, a, Math.round((w - a.w) / 2), 0);
-  stampCells(out, b, Math.round((w - b.w) / 2), a.h + ampH + gap * 2);
-  // The rule either side of the ampersand: gold over its dark line, a lozenge at each end.
-  const ry = a.h + gap + Math.round(ampH / 2);
-  const ruleHalf = Math.round(w * 0.3);
-  const cx = Math.round(w / 2);
-  const clear = Math.round(amp.w / 2) + 4;
-  for (let x = cx - ruleHalf; x <= cx + ruleHalf; x++) {
-    if (Math.abs(x - cx) < clear) continue;
-    const end = Math.abs(x - cx) > ruleHalf - 3;
-    cput(out, x, ry - 1, tc('navy', 6));
-    cput(out, x, ry, tc('gilt', end ? 3 : 1));
-    cput(out, x, ry + 1, tc('gilt', end ? 5 : 4));
-    cput(out, x, ry + 2, tc('navy', 6));
-  }
-  for (const ex of [cx - ruleHalf - 3, cx + ruleHalf + 3])
-    for (let j = -3; j <= 3; j++)
-      for (let i = -3; i <= 3; i++) {
-        const d = Math.abs(i) + Math.abs(j);
-        if (d <= 3)
-          cput(out, ex + i, ry + j, d === 3 ? tc('navy', 6) : tc('gilt', i + j < 0 ? 1 : 3));
-      }
-  stampCells(out, amp, cx - Math.round(amp.w / 2), ry - Math.round(amp.h * 0.55));
+  stampCells(out, amp, Math.round((w - amp.w) / 2), a.h + gap);
+  stampCells(out, b, Math.round((w - b.w) / 2), a.h + amp.h + gap * 2);
   return trimCells(out);
 }
 

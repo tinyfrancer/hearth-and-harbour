@@ -1,178 +1,147 @@
 /**
- * The C-scale town's colours, named once. Taken from the approved scale study
- * (study/scale-detail/ramps.ts, option C): the approved ramps stretched to six
- * steps and a line step each, lights leaning warm and shadows leaning cool,
- * put through the game's own day and dusk shifts (src/art/palette.ts) so the
- * new town keeps the approved palette's character. Ramps the study did not
- * need (sea, sand, moss, leaves, bark, rock, sails, a ship's tarred wood, the
- * house's limewash, smoke, fire, unlit panes) are new here, built the same way.
+ * The inks. Every colour a drawing at the C scale can be printed in, named
+ * once (`src/art/print/press.ts` does the printing).
  *
- * Step 0 is a glint or sunlit edge, 1-2 the lit side, 3-4 the shadow side, 5
- * the deepest shadow and 6 the line drawn round that material (the outline
- * rule: each thing is outlined in its own darkest tone, never one ink).
+ * A drawing is made of materials at a step of light: 0 a glint, 1-2 the lit
+ * side, 3-4 the shadow side, 5 the deepest shadow, 6 the line drawn round the
+ * thing. The game is printed, though, not painted, so those steps are pulled in
+ * four flat inks a material (`BAND`): the paper showing through, the light,
+ * the shade, and the deep. The line is one ink for everything, the key block's
+ * (`KEY`), the way a woodcut's is: it is what makes a crab, a crate and a
+ * captain look like pages of one book.
  *
- * Nothing in the live game reads this file; the current town keeps its own
- * palette until the swap.
+ * The inks lean the way old printing inks do: nothing is whiter than the paper
+ * (`PAPER`), blues go to teal and slate, and the hottest colours are kept for
+ * fire, lamps and roofs, so that warmth always means a hearth.
  */
-import { DAY_SHIFT, DUSK_SHIFT, rgbOf, shift } from '../palette';
+import { rgbOf } from '../palette';
+import { KEY, NIGHT_KEY, overprint } from '../print/inks';
+import { MARK, type Mark } from '../print/press';
 
-/** Base colours, lightest first, before the day or dusk shift. */
-const BASE = {
-  // Walls and roofs.
-  plaster: ['#fffaea', '#f6ead0', '#e9d9b8', '#d4bf9b', '#b09888', '#84727c', '#463a50'],
-  limewash: ['#fff8de', '#fbe9b8', '#f0d698', '#dbba7e', '#b4906a', '#86685e', '#40303a'],
-  stone: ['#e6eaee', '#c6ccd4', '#a6adba', '#8b93a6', '#6e7590', '#50566e', '#2a2c42'],
-  tile: ['#f69a76', '#e46e56', '#cc4c46', '#aa3640', '#842a3e', '#5c1e38', '#30102a'],
-  slate: ['#b8c6e2', '#8e9ec0', '#6e80a8', '#5a6a94', '#465282', '#343c66', '#1a1e3c'],
-  thatch: ['#fff0b4', '#ecd28a', '#d4b066', '#b48c50', '#8c6a44', '#644a3c', '#30222a'],
-  moss: ['#eef4a0', '#cede74', '#aec258', '#8ea446', '#6c863c', '#4c6434', '#263420'],
-  // Timber, paint and metal.
-  wood: ['#f4c888', '#d89c5c', '#b4743f', '#8e5634', '#6a3c2a', '#4a2824', '#261218'],
-  tar: ['#9c8070', '#76604e', '#5a4640', '#463434', '#34262c', '#241a22', '#120a12'],
-  teal: ['#86d0ae', '#4aa088', '#2f7a6a', '#246462', '#1c4c54', '#163646', '#0c1a28'],
-  blue: ['#c0dcff', '#8ab2ee', '#5f8edc', '#4c70c4', '#3c50a0', '#2c3474', '#161840'],
-  crimson: ['#f4886a', '#d85a50', '#b8323c', '#962842', '#742042', '#4e1838', '#280a22'],
-  gold: ['#fffbd0', '#ffe27a', '#ffc847', '#d99a2b', '#a8682a', '#704032', '#381c20'],
-  iron: ['#d0d8e2', '#96a0b4', '#6e768c', '#545a70', '#3e4058', '#2a2a3e', '#16142a'],
-  linen: ['#fbf2d8', '#e8dab6', '#d3c39e', '#b3a37e', '#8e7e66', '#665854', '#322636'],
-  sail: ['#fffaee', '#f2e8d0', '#e2d4b4', '#c8b894', '#a69478', '#7a6a5c', '#3c3036'],
-  // Glass: `glass` is a window that is lit at dusk, `pane` one that stays dark.
-  glass: ['#f0f8ff', '#b0cee8', '#84a8cc', '#5c82aa', '#3e5f88', '#2a4066', '#16203a'],
-  pane: ['#f0f8ff', '#b0cee8', '#84a8cc', '#5c82aa', '#3e5f88', '#2a4066', '#16203a'],
-  lamp: ['#fffde8', '#fff2c0', '#ecdc9c', '#cfc0a0', '#a89478', '#7a6858', '#3a2c30'],
-  fire: ['#ffffff', '#fff2a0', '#ffd34d', '#ff9a30', '#e8582a', '#a83020', '#4a1010'],
-  smoke: ['#ffffff', '#eef0f4', '#d8dce4', '#bcc0cc', '#9ea2b0', '#7a7e8e', '#3c3e4c'],
-  // Ground.
-  grass: ['#c8ee88', '#9edb6c', '#7cc458', '#60a84c', '#468a48', '#306a44', '#183c2e'],
-  dirt: ['#f2dca2', '#e2c486', '#c9a46a', '#a88456', '#86654a', '#604640', '#30222a'],
-  cobble: ['#e4dcc8', '#cac0ac', '#b0a692', '#958c7e', '#79726c', '#5a555c', '#343240'],
-  sand: ['#fff4cc', '#f6e2a8', '#e9cd8c', '#d4b070', '#b48c58', '#86644a', '#40302a'],
-  rock: ['#dcd6cc', '#b8b0a6', '#948e8a', '#747072', '#56545e', '#3a3a48', '#1c1c28'],
-  sea: ['#f2fdff', '#9fe4f4', '#6fd0ec', '#46b0e0', '#2e8ccc', '#22669e', '#123a5e'],
-  // Living things.
-  pine: ['#8ec872', '#5caa66', '#3e8c58', '#2c6e4e', '#205444', '#163c38', '#0a2026'],
-  leaf: ['#d8f094', '#aad66c', '#82bc54', '#5f9e46', '#46803e', '#2f5e38', '#163024'],
-  bark: ['#c8b8a4', '#a4907c', '#84705e', '#66544a', '#4c3e3a', '#342a2c', '#1a1418'],
-  flower: ['#ffffff', '#ffe27a', '#ff9a8a', '#e05a6a', '#a84a8a', '#6a3a7a', '#301838'],
-  // The deepest dark that is not a line: a doorway, the inside of a forge.
-  shade: ['#3a2a30', '#2a1c22', '#22161e', '#1c121a', '#160e16', '#120a12', '#0c060c'],
-
-  // Figures (B8, src/art/figure2/), appended so every cell above keeps its number.
-  // Skin: the approved light at step 1 and shadow at step 3, the mouth and the
-  // shadow under the jaw at 4; each tone's shadow leans warmer than its light.
-  skin: ['#fff1dc', '#f8cda4', '#ecb68e', '#e0a27c', '#b86e5c', '#86484c', '#40202e'],
-  skinpale: ['#fffaf4', '#ffe6d2', '#f6cdb6', '#eeb49c', '#c47a70', '#8e4c56', '#482030'],
-  skingolden: ['#f0c896', '#d9a06c', '#c6864f', '#b06c40', '#8a4a30', '#5e2e26', '#2e1418'],
-  skinbrown: ['#c8926a', '#ac7450', '#985e3e', '#83492e', '#683426', '#48201e', '#220e10'],
-  skindeep: ['#a26e52', '#7e4e38', '#6c3e2c', '#5a3020', '#46221a', '#301412', '#18080a'],
-  // Hair: the approved light, mid and dark at steps 2, 4 and 5. Auburn is
-  // deeper and redder than the study's, which sat on golden skin at the same
-  // value and lost the face's edge.
-  hair: ['#a07a5c', '#7c5a46', '#5a4038', '#46302e', '#33222a', '#241620', '#140a14'],
-  hairblack: ['#8a8ca8', '#6a6a84', '#4a4a60', '#3a3848', '#2a2834', '#16141c', '#0a080e'],
-  hairblonde: ['#fffbe0', '#fff0b8', '#f6dc96', '#e6c47a', '#d4aa5e', '#9c7036', '#583a20'],
-  auburn: ['#f4a070', '#d8704a', '#b8503a', '#9a3e30', '#7c3028', '#58201e', '#2c0c0e'],
-  hairgrey: ['#ffffff', '#f2eee8', '#e2dcd6', '#c8c0ba', '#ada59e', '#78706c', '#3c3640'],
-  chestnut: ['#d8906a', '#b8704a', '#9a5434', '#844428', '#6e3420', '#481e16', '#240c0c'],
-  // Brows are drawn in this and take a hair colour's ramp, at the step that shows on the skin.
-  brow: ['#a07a5c', '#7c5a46', '#5a4038', '#46302e', '#33222a', '#241620', '#140a14'],
-  // Eyes: 0-1 the whites, 2-3 the iris, 4 the lashes. Whites are set by hand at dusk.
-  eye: ['#ffffff', '#f2ece6', '#4a84cc', '#2c4c8c', '#1a1224', '#1a1224', '#1a1224'],
-  // The knight's polished plate, brighter and bluer than iron.
-  plate: ['#ffffff', '#eef1ee', '#c3cdda', '#97a3bb', '#6b7696', '#474d6e', '#242640'],
-  leather: ['#c89466', '#a06e48', '#7c5036', '#5e3a2c', '#462a28', '#301c22', '#180c14'],
-  cloth: ['#a2a4b8', '#7e8098', '#62647e', '#4c4c66', '#3a3a54', '#2a2a40', '#141426'],
-  // Bronze (B9): an old metal's colour, a warm cream glint over a dull
-  // brass-brown, its shadows going olive-brown; darker and greener than gold,
-  // darker than blonde hair at every step, kept off every hair colour, skin
-  // and the hunter's tan (tests/art/figure2.test.ts measures it). B8's was a
-  // pale yellow that read as gold and sat on blonde hair. Set by hand at dusk,
-  // or it goes the plum-brown of skin. Hide is the cool leather it sits on.
-  bronze: ['#f6e8b0', '#c8aa50', '#948038', '#6a6430', '#4a4628', '#32301e', '#18160e'],
-  hide: ['#b8a494', '#958070', '#7c685c', '#64524a', '#52423c', '#40342e', '#201816'],
-  // Leather, the hunter's tan: yellow-leaning, kept off skin; set by hand at dusk.
-  tan: ['#e4c48a', '#c8a066', '#ae844c', '#94683a', '#76502c', '#584020', '#2a1e10'],
-  // Townsfolk's dyed wool and work linen, each kept apart from skin and from linen.
-  mossdye: ['#c4c87a', '#a0a65c', '#7e8a48', '#62703e', '#4a5634', '#323c2a', '#181e16'],
-  madder: ['#f0a090', '#d07868', '#b05a52', '#904448', '#6e3240', '#4a2234', '#24101c'],
-  ochre: ['#fff0a0', '#f0cc68', '#d8a848', '#b88638', '#90642e', '#644226', '#301c14'],
-  umber: ['#c09878', '#9c7458', '#7c5844', '#624436', '#4a322c', '#322226', '#180e12'],
-  indigo: ['#a8b8dc', '#7a90c0', '#5a70a4', '#465888', '#36446c', '#262e50', '#121628'],
-  // A work cream for aprons and shirts, a step duller than the study's.
-  cream: ['#fbf4e4', '#ece0c8', '#dccdb0', '#c4b294', '#a08e7a', '#74646a', '#382e38'],
-  violet: ['#d4c4e2', '#ac94c8', '#8e76ac', '#765e92', '#5c4676', '#403054', '#1e1430'],
-  plum: ['#e8a8c8', '#c47aa6', '#a2588c', '#844276', '#66305e', '#462044', '#200e22'],
-  midnight: ['#aca4d8', '#8478c0', '#6a5ea4', '#544888', '#40366c', '#2c2450', '#140e2c'],
-  felt: ['#8a8698', '#5e5a6c', '#46424f', '#34303c', '#26222c', '#1a1620', '#0c0a10'],
-  // Shells are cream and rose, never peach; set by hand at dusk like the whites of eyes.
-  shell: ['#ffffff', '#f6f2ec', '#ead8dc', '#d8a2b4', '#b07e90', '#80586a', '#402834'],
-  pinewood: ['#fff0b0', '#f0d08a', '#dab06a', '#c4964e', '#9a703a', '#6c4c2c', '#342414'],
-  willow: ['#fbf8ee', '#e4ddcc', '#c8c0ac', '#aca390', '#8a8270', '#625c50', '#302c28'],
-  // B15, the harbour chart: old paper, sepia ink, the sea's pale wash on a chart.
-  parchment: ['#fffaea', '#f8ecd0', '#eedcb4', '#dcc496', '#bc9c70', '#8c6c4c', '#4a3428'],
-  ink: ['#a08e7a', '#76604e', '#5c483c', '#483630', '#382826', '#281c1c', '#140c0e'],
-  chartsea: ['#f2f8ec', '#dcecdc', '#c0ded4', '#9ec8c2', '#7ca8aa', '#5c828a', '#2c3e48'],
-  // B19, tier 2's metal (appended, so every cell above keeps its number): salt-iron, a sea-worn
-  // steel leaning blue-green, a pale salt bloom where the light strikes it and dark pitted
-  // shadows. Richer than iron (more contrast, more colour) and nothing like bronze or gold;
-  // tests/art/saltiron.test.ts measures it against them and every hair colour.
-  saltiron: ['#ffffff', '#c6e2d8', '#92bcb8', '#6a96a0', '#4a6e82', '#2f4a62', '#152234'],
-  // B19, tier 2's other wearables (appended): the ranger's dark green-brown leather, the bows'
-  // woods (driftwood bleached silver-grey, warm elm, yew's orange heart under pale sapwood, the
-  // thornwood's near-black), silver.
-  ranger: ['#a8b48a', '#7e8c62', '#606e48', '#4a5638', '#38422c', '#283020', '#121810'],
-  drift: ['#fbfaf2', '#dedad0', '#bdb8ac', '#9c968a', '#7a746a', '#58524c', '#2c2826'],
-  elm: ['#f0c088', '#d49a62', '#b47844', '#945c34', '#723f26', '#4e2a1c', '#26140e'],
-  yew: ['#ffd890', '#f6a848', '#e88a34', '#f0e2c2', '#d8c49c', '#8a4e26', '#3c1e10'],
-  thorn: ['#8c7a6c', '#6a5a50', '#52443e', '#3e3230', '#2e2424', '#201818', '#100a0a'],
-  silver: ['#ffffff', '#eef0f4', '#cdd2dc', '#a8aebc', '#848a9c', '#5c6274', '#2c3040'],
+/**
+ * Four inks a material: paper, light, shade, deep. The few that are not one
+ * stuff in one light name all seven steps (an eye's whites, iris and lashes;
+ * yew's orange heart under its pale sapwood).
+ */
+const INKS = {
+  plaster: ['#fbf1d8', '#f6e6c4', '#e3cba0', '#9c8a7c'],
+  limewash: ['#fbf1d8', '#f7e2b0', '#e6c587', '#b08a5e'],
+  stone: ['#eef0e6', '#c9d0cc', '#9fabb0', '#5d6d80'],
+  tile: ['#f59a6a', '#dd5a3a', '#b83f33', '#7a2a33'],
+  slate: ['#b9c8d2', '#7f98ac', '#56718c', '#33476a'],
+  thatch: ['#fbe7a8', '#ecc56a', '#d39c45', '#94652f'],
+  moss: ['#dfe09a', '#b3bd63', '#93a557', '#68864f'],
+  wood: ['#f1c98c', '#cf8f52', '#a2623a', '#6a3d2e'],
+  tar: ['#a08672', '#6f5a50', '#4c4046', '#2f2d40'],
+  teal: ['#a6d6bd', '#4fa08c', '#2a7672', '#1c4c5c'],
+  blue: ['#cfe0ea', '#6f9fc4', '#3f74a6', '#274a7c'],
+  crimson: ['#f59a6a', '#d64f38', '#a8332f', '#6b2434'],
+  gold: ['#fff3c2', '#f7ce62', '#dd9a34', '#96602c'],
+  iron: ['#e6e3dc', '#aba6a8', '#746c7e', '#4c4257'],
+  linen: ['#fbf1d8', '#eedfbc', '#d2bd93', '#8d7a68'],
+  sail: ['#fdf5e0', '#f3e6c8', '#d9c5a0', '#92806e'],
+  glass: ['#e8f2ee', '#8fb9c4', '#5b8ca6', '#33597e'],
+  pane: ['#e8f2ee', '#8fb9c4', '#5b8ca6', '#33597e'],
+  lamp: ['#fff8dc', '#fbe29a', '#e9b862', '#a5763f'],
+  fire: ['#fff8dc', '#ffd057', '#f58a2c', '#cf4327'],
+  smoke: ['#fbf6ea', '#ece6da', '#cfccc9', '#9c9dab'],
+  grass: ['#e0e2a0', '#bcc97e', '#a3b96f', '#5f9069'],
+  dirt: ['#f6e3b4', '#e6c98e', '#cfa766', '#9a7650'],
+  cobble: ['#efe4cb', '#e0d2b5', '#cbbb9e', '#918779'],
+  sand: ['#fbf0cc', '#f2dda4', '#dfbd78', '#ab8154'],
+  rock: ['#e6e2d6', '#b7b3ae', '#87868e', '#4c4e64'],
+  sea: ['#f4f6e6', '#83c1c0', '#3f8f9e', '#226585'],
+  pine: ['#8fc09a', '#3f8a72', '#2a6b63', '#1a4552'],
+  leaf: ['#d3de8e', '#93b567', '#5c8f58', '#2f6350'],
+  bark: ['#c8b09a', '#8f7466', '#65525a', '#3a3448'],
+  flower: ['#fdf5e0', '#f7ce62', '#e8674a', '#a83c50'],
+  shade: ['#3a3450', '#2b2a44', '#26263e', '#20223a'],
+  skin: ['#ffeaca', '#f3bd8e', '#e09d72', '#9f584d'],
+  skinpale: ['#fff3e0', '#fbd5b6', '#eeaf90', '#a9605b'],
+  skingolden: ['#f0c28a', '#d09057', '#b0693b', '#743a28'],
+  skinbrown: ['#c88e62', '#a36742', '#83472a', '#58291f'],
+  skindeep: ['#a26b4b', '#76452f', '#5a2f1d', '#3b1a14'],
+  hair: ['#a07755', '#6d4c3b', '#462f2a', '#2c1b22'],
+  hairblack: ['#8a889b', '#5c596b', '#3a3642', '#201d25'],
+  hairblonde: ['#fff4ce', '#fbe19b', '#e6bf70', '#b88944'],
+  auburn: ['#f49c67', '#ca5f3d', '#9a3c2c', '#6a2720'],
+  hairgrey: ['#fff8eb', '#ebdfce', '#c8bbab', '#93877a'],
+  chestnut: ['#d88c62', '#ab613b', '#844225', '#5b2819'],
+  brow: ['#a07755', '#6d4c3b', '#462f2a', '#2c1b22'],
+  eye: ['#fdf6e6', '#efe6d6', '#4a8fb0', '#2a5a80', '#20223a', '#20223a', '#20223a'],
+  plate: ['#fff8eb', '#dbdbd3', '#979eac', '#595f78'],
+  leather: ['#c8905e', '#905e3b', '#5e3828', '#3b2222'],
+  cloth: ['#a29fa9', '#717081', '#4c4a5e', '#323144'],
+  bronze: ['#f6e2a2', '#b19340', '#6a612c', '#3e3920'],
+  hide: ['#b89f88', '#8a725f', '#645044', '#493931'],
+  tan: ['#e4bf7f', '#bc8f53', '#946535', '#674623'],
+  mossdye: ['#c4c270', '#91954c', '#626d39', '#3e472b'],
+  madder: ['#f09c84', '#c26857', '#904242', '#5c2935'],
+  ochre: ['#ffe993', '#e5b752', '#b88234', '#7a5127'],
+  umber: ['#c0946e', '#8e6549', '#624232', '#3e2926'],
+  indigo: ['#a8b3ca', '#6c7ea5', '#46567d', '#2e3756'],
+  cream: ['#fbedd2', '#e5d1ae', '#c4ad88', '#8a7669'],
+  violet: ['#d4bfd0', '#9f83ac', '#765b86', '#4e395d'],
+  plum: ['#e8a3b8', '#b5688e', '#84406d', '#56274b'],
+  midnight: ['#ac9fc7', '#7869a5', '#54467d', '#362c56'],
+  felt: ['#8a828c', '#534d57', '#342f37', '#201b23'],
+  shell: ['#fff8eb', '#f1e0d2', '#d89da6', '#986873'],
+  pinewood: ['#ffe9a2', '#e6bc72', '#c49248', '#835b2f'],
+  willow: ['#fbf1db', '#d7caae', '#ac9e84', '#766c58'],
+  parchment: ['#fff3d7', '#f4deb4', '#dcbf8a', '#a48056'],
+  ink: ['#a08a70', '#6a5340', '#48342c', '#30211e'],
+  chartsea: ['#f2f1d9', '#cfdfc7', '#9ec2b2', '#6c918e'],
+  saltiron: ['#f3f7ec', '#a9d0c6', '#5f97a0', '#26485f'],
+  ranger: ['#a8af7f', '#717b4f', '#4a5434', '#303723'],
+  drift: ['#fbf3df', '#cfc5b0', '#9c927f', '#696054'],
+  elm: ['#f0bb7d', '#c6874e', '#945930', '#60331e'],
+  yew: ['#fbd488', '#f0a24a', '#de8434', '#ecdcb8', '#d2bc90', '#8a4e2a', '#20223a'],
+  thorn: ['#8c7763', '#5f4e42', '#3e312c', '#271d1c'],
+  silver: ['#fffaf0', '#d9dcda', '#a3abb4', '#5d667c'],
 } as const satisfies Record<string, readonly string[]>;
 
-export type Mat = keyof typeof BASE;
-export const MATS = Object.keys(BASE) as Mat[];
+/** Which of a material's four inks each step of light is pulled in. */
+const BAND = [0, 1, 1, 2, 3, 3] as const;
+
+/** A material's seven steps, the line last. */
+export function stepsOf(inks: readonly string[], key: string): string[] {
+  return inks.length === 7 ? [...inks.slice(0, 6), key] : [...BAND.map((b) => inks[b]!), key];
+}
+
+export type Mat = keyof typeof INKS;
+export const MATS = Object.keys(INKS) as Mat[];
 
 /** Steps in every ramp: six and the line. */
 export const STEPS = 7;
 
-/** Ramps that never shift: fire looks like fire at any hour. */
-const EXEMPT: readonly Mat[] = ['fire'];
+/** What the land and its buildings are made of: evening sinks these, and leaves the rest standing out. */
+const LAND: ReadonlySet<Mat> = new Set<Mat>([
+  ...(['plaster', 'limewash', 'stone', 'tile', 'slate', 'thatch', 'moss', 'wood', 'tar'] as const),
+  ...(['grass', 'dirt', 'cobble', 'sand', 'rock', 'sea', 'pine', 'leaf', 'bark'] as const),
+  ...(['flower', 'shade', 'linen', 'smoke', 'pinewood', 'willow', 'elm'] as const),
+]);
+
+/** Lights, printed in their own inks at any hour. */
+const LIT: readonly Mat[] = ['fire'];
 
 /**
- * Dusk's hand-set steps. Windows that light up and lamps are lights, so at
- * dusk they are lit rather than shifted (warm, brightest at the glass's
- * reflection band, a deep amber where the reveal shades it). The sea is set
- * by hand: shifted, it stays a bright daylight blue beside the plum-dark land,
- * so it is muted toward slate, its foam catching the last light. Gold's glint
- * and the sails' light are kept bright; shifted they go muddy, as the mock-up
- * found for its own highlights.
+ * Evening is the day's sheet put through the press again with a blue block
+ * (`overprint`). A few inks are set by hand: windows and lamps are lights now,
+ * so they are lit instead, and the brightest things (gold, polish, sails,
+ * shells, the whites of eyes) keep a little of the last light.
  */
-const DUSK_SET: Partial<Record<Mat, readonly (string | null)[]>> = {
-  glass: ['#fffbe0', '#fff0b0', '#ffe48a', '#ffd46a', '#f4b04c', '#b8683a', '#3a1c24'],
-  lamp: ['#ffffff', '#fff6c8', '#ffe89a', '#ffd470', '#d8a050', '#8a5a40', '#3a2028'],
-  sea: ['#e8b8a0', '#7a98c0', '#5a7eac', '#47689c', '#385688', '#2b4270', '#141c3a'],
-  gold: ['#ffefb0', '#ffcf5a', null, null, null, null, null],
-  sail: ['#e6d4d0', '#cdb8c0', null, null, null, null, null],
-  // Figures (B8): the whites of eyes and the knight's polish still catch the
-  // last light; bronze, tan and shells are set by hand at every step, as in
-  // the current palette, or they go the plum-brown of skin.
-  eye: ['#f4ecf4', '#ddd0de', null, null, null, null, null],
-  plate: ['#f2ecf8', '#d4d0e2', null, null, null, null, null],
-  bronze: ['#e6d6a0', '#b0964a', '#7c6c36', '#524c28', '#3a3824', '#28261a', '#12100a'],
-  tan: ['#c8b07c', '#a88c5a', '#8e7046', '#745832', '#5c4426', '#463a24', '#201a0e'],
-  shell: ['#f6eef2', '#ece4e6', '#d4c4cc', '#a07a8c', '#84607a', '#604458', '#30202a'],
-  // B19: salt-iron keeps its sea-green steel at dusk, a step brighter than iron (it is polished)
-  // with the salt still catching the last light; shifted, it went the plum-grey of iron.
-  saltiron: ['#e4ecec', '#8ec2c0', '#5e929a', '#46707e', '#384e68', '#2a3450', '#1a1a32'],
-};
-
-/**
- * Day's hand-set steps (B19). Only salt-iron: the day shift lifts the
- * saturation of a near-white, so its salt bloom went a pale lime and its
- * lights a little sickly; set by hand, the bloom is a cream-grey and the
- * steel a clean blue-green.
- */
-const DAY_SET: Partial<Record<Mat, readonly (string | null)[]>> = {
-  saltiron: ['#e6eee0', '#a8cec4', '#7aa8a6', '#5a8590', '#416478', '#2c4660', '#14203a'],
+const NIGHT_INKS: Partial<Record<Mat, readonly string[]>> = {
+  wood: ['#b0907a', '#826052', '#5e4549', '#3b2d3e'],
+  glass: ['#fff8dc', '#ffdc7c', '#f7a94a', '#c8622f'],
+  lamp: ['#fff8dc', '#ffe596', '#f7b64f', '#a9592f'],
+  gold: ['#ffe9a6', '#e8ae4c', '#a8703c', '#5c4350'],
+  sail: ['#d8cfd0', '#b3aebd', '#8a8aa6', '#535a80'],
+  sea: ['#d9c3b0', '#467e9c', '#26587f', '#183960'],
+  eye: ['#efe6e2', '#d6ccd2', '#4c82a4', '#28486c', '#14152b', '#14152b', '#14152b'],
+  plate: ['#f1ebe6', '#b9bccb', '#7b83a2', '#454c72'],
+  silver: ['#f1ebe6', '#b4b7c6', '#767e9c', '#434a6e'],
+  shell: ['#efe6e2', '#cfc0c8', '#a08598', '#5c4a6a'],
+  saltiron: ['#dfe8e0', '#83b0b0', '#4a7a8c', '#284664'],
 };
 
 export interface Palette2 {
@@ -183,21 +152,40 @@ export interface Palette2 {
   readonly colours: Readonly<Record<Mat, readonly string[]>>;
   /** The same as RGB, indexed by cell (material id * 8 + step); see cells.ts. */
   readonly rgb: Uint8Array;
+  /** How each material's shade is cut, by material id (`MARK` in ../print/press.ts). */
+  readonly mark: Uint8Array;
 }
 
+/** The big plain stuffs, whose shade is cut in strokes; everything else is printed flat. */
+const CUT: Partial<Record<Mat, Mark>> = {
+  plaster: MARK.hatch,
+  limewash: MARK.hatch,
+  stone: MARK.hatch,
+  grass: MARK.hatch,
+  dirt: MARK.hatch,
+  sand: MARK.hatch,
+  rock: MARK.hatch,
+  sea: MARK.ripple,
+};
+
 function makePalette(name: Palette2['name']): Palette2 {
-  const by = name === 'day' ? DAY_SHIFT : DUSK_SHIFT;
+  const day = name === 'day';
+  const key = day ? KEY : NIGHT_KEY;
   const colours = {} as Record<Mat, readonly string[]>;
   const rgb = new Uint8Array((MATS.length + 1) * 8 * 3);
+  const mark = new Uint8Array(MATS.length + 1);
   MATS.forEach((m, i) => {
-    const set = name === 'dusk' ? DUSK_SET[m] : DAY_SET[m];
-    const steps = (BASE[m] as readonly string[]).map(
-      (hex, t) => set?.[t] ?? (EXEMPT.includes(m) ? hex : shift(hex, by)),
-    );
+    const inks = INKS[m] as readonly string[];
+    const set =
+      day || LIT.includes(m)
+        ? inks
+        : (NIGHT_INKS[m] ?? inks.map((ink) => overprint(ink, !LAND.has(m))));
+    const steps = stepsOf(set, key);
     colours[m] = steps;
+    mark[i + 1] = CUT[m] ?? MARK.none;
     steps.forEach((hex, t) => rgb.set(rgbOf(hex), ((i + 1) * 8 + t) * 3));
   });
-  return { name, lightsOn: name === 'dusk', colours, rgb };
+  return { name, lightsOn: !day, colours, rgb, mark };
 }
 
 export const DAY2: Palette2 = makePalette('day');

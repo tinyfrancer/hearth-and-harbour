@@ -1,39 +1,90 @@
-/* The menu look from docs/style-guide.md. Every colour is named here once. */
-:root {
-  --panel: #1e1a2a;
-  --panel-raised: #2a2439;
-  --backdrop: #15111f;
-  --text: #f0e6d0;
-  --text-muted: #a89f8e;
-  --gold: #c9a24a;
-  --gold-bright: #ffd34d;
-  --green: #74c256;
-  --blue: #3fb2e2;
-  --violet: #c08ae8;
-  --ember: #f0954a;
-  --danger: #d85a50;
-  --line: #3b3350;
-  --scrim: rgb(21 17 31 / 85%);
-  /* The title's dusk: the deepest of the harbour's evening water, behind the picture while it loads. */
-  --dusk: #2e2450;
-  --dusk-glow: #f6c47a;
-  --px: 2px;
-  --tabbar-height: 60px;
-  color-scheme: dark;
+/*
+ * The menu look from docs/style-guide.md, "Ink and ember": the menus are the
+ * pages of a printed almanac, bound in night-blue cloth. Paper and key ink
+ * everywhere; one hot ink, the ember, only for what is burning, working or
+ * ready now. Every colour is named here once, and the two grounds a screen can
+ * have (paper, and the cloth and the dark of a cave) are the same names with
+ * other values, so a thing styled for one reads on the other.
+ */
+:root,
+.on-paper,
+.dungeon-card,
+.dungeon-confirm,
+.lesson,
+.run-tracker,
+.scene-label {
+  /* The page, a slip laid on it, and a well sunk in it. */
+  --panel: #f3e5c3;
+  --panel-raised: #fcf3da;
+  --backdrop: #e6d3a6;
+  --text: #20223a;
+  --text-muted: #66594a;
+  /* A drawn line, and a heading's ink. */
+  --gold: #20223a;
+  --gold-bright: #a8380f;
+  --brass: #a8781c;
+  --green: #2c6640;
+  --blue: #1d6480;
+  --violet: #6c3f93;
+  --ember: #c2410f;
+  --danger: #a3242b;
+  --line: #c3a970;
+  --on-gold: #fcf3da;
+  color: var(--text);
 }
 
-/*
- * Pixelify Sans draws 2, 5, 7 and 9 so stylised that 5 reads as S and 25 as
- * 2S, which will not do in a game made of numbers. Digits alone come from
- * VT323, a pixel face of the same weight; everything else stays Pixelify.
- */
-@font-face {
-  font-family: 'HH Digits';
-  src: url('../../node_modules/@fontsource/vt323/files/vt323-latin-400-normal.woff2')
-    format('woff2');
-  unicode-range: U+30-39;
-  size-adjust: 112%;
-  font-display: block;
+/* Night-blue cloth and the dark of a cave: the same names, lit by lamplight. */
+.topbar,
+.toasts,
+.tabbar,
+.now-strip,
+.title-screen,
+.dungeon,
+.scene-rowing {
+  --panel: #1b1d38;
+  --panel-raised: #272a4c;
+  --backdrop: #111226;
+  --text: #fbf0d6;
+  --text-muted: #b3abb0;
+  --gold: #d9a441;
+  --gold-bright: #ffc65c;
+  --brass: #d9a441;
+  --green: #8fcf7e;
+  --blue: #6fc3d8;
+  --violet: #c79bec;
+  --ember: #ff8a4c;
+  --danger: #f0685c;
+  --line: #474a74;
+  --on-gold: #1b1d38;
+  color: var(--text);
+}
+
+:root {
+  --night: #1b1d38;
+  --key: #20223a;
+  --fire: #e2602e;
+  --fire-deep: #a8380f;
+  --fire-light: #ffb257;
+  --scrim: rgb(17 18 38 / 78%);
+  /* The title's dusk, behind the picture while it loads. */
+  --dusk: #16324f;
+  --dusk-glow: #ffd9a0;
+  --px: 2px;
+  --round: 4px;
+  --tabbar-height: 62px;
+  /* Lamplight as the prints lay it: three flat rings of warm ink, each over the last. */
+  --rings:
+    rgb(255 170 70 / 34%) 0 34%, rgb(255 150 60 / 22%) 34.6% 64%, rgb(255 140 60 / 11%) 64.6% 92%,
+    transparent 92.8%;
+  /* A graver's strokes, falling as every shadow in the prints does. */
+  --hatch: repeating-linear-gradient(
+    -45deg,
+    rgb(255 255 255 / 0%) 0 3px,
+    rgb(255 255 255 / 24%) 3px 5px
+  );
+  --display: 'Alegreya', 'Iowan Old Style', Palatino, Georgia, serif;
+  --type: 'Alegreya Sans', 'Gill Sans', 'Trebuchet MS', system-ui, sans-serif;
+  color-scheme: light;
 }
 
 * {
@@ -47,15 +98,17 @@ body {
 }
 
 body {
-  background: var(--backdrop);
+  background: var(--night);
   color: var(--text);
-  font-family: 'HH Digits', 'Pixelify Sans', ui-monospace, monospace;
+  font-family: var(--type);
   font-size: 18px;
+  font-weight: 500;
   line-height: 1.3;
-  /* The face joins f and i into one glyph that reads as an A. */
-  font-variant-ligatures: none;
+  /* The faces' own figures hang below the line, which will not do in a game made of numbers. */
+  font-variant-numeric: lining-nums;
   -webkit-text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
   touch-action: manipulation;
   overscroll-behavior: none;
 }
@@ -66,7 +119,8 @@ body {
   height: 100dvh;
   max-width: 480px;
   margin: 0 auto;
-  background: var(--panel);
+  /* The cloth: it runs up behind the clock and down behind the home bar. */
+  background: var(--night);
   padding-top: env(safe-area-inset-top);
 }
 
@@ -77,15 +131,18 @@ p {
 }
 
 h1 {
-  font-size: 22px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 25px;
+  font-weight: 900;
+  line-height: 1.1;
   color: var(--gold-bright);
-  letter-spacing: 0.5px;
 }
 
 h2 {
-  font-size: 18px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.15;
   color: var(--gold);
 }
 
@@ -124,11 +181,17 @@ h2 {
 .panel {
   background: var(--panel-raised);
   border: var(--px) solid var(--gold);
+  border-radius: var(--round);
+  /* A printed frame: a heavy rule, a hair of paper, a fine rule. */
+  box-shadow:
+    inset 0 0 0 2px var(--panel-raised),
+    inset 0 0 0 3px var(--line);
   padding: 14px;
 }
 
 .panel.empty {
   border-color: var(--line);
+  box-shadow: none;
   text-align: center;
   padding: 40px 16px;
 }
@@ -137,12 +200,13 @@ h2 {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 6px 16px;
-  border-bottom: var(--px) solid var(--gold);
+  padding: 6px 16px 8px;
+  background: var(--panel);
 }
 
 .topbar h1 {
   flex: 1;
+  color: var(--text);
 }
 
 .who {
@@ -170,6 +234,8 @@ h2 {
   flex: 1;
   overflow-y: auto;
   padding: 16px;
+  background: var(--panel);
+  border-top: 3px solid var(--fire);
   -webkit-overflow-scrolling: touch;
 }
 
@@ -188,12 +254,13 @@ h2 {
   position: relative;
   padding: 0;
   overflow: hidden;
+  border-top: 0;
 }
 
 .tabbar {
   display: flex;
-  border-top: var(--px) solid var(--gold);
-  background: var(--backdrop);
+  border-top: 1px solid var(--line);
+  background: var(--panel);
   padding-bottom: env(safe-area-inset-bottom);
 }
 
@@ -211,20 +278,20 @@ h2 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 3px;
   background: none;
   border: 0;
-  border-top: 4px solid transparent;
   color: var(--text-muted);
   font: inherit;
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.1;
   cursor: pointer;
 }
 
 .tab[aria-current='page'] {
   color: var(--gold-bright);
-  border-top-color: var(--gold-bright);
-  background: var(--panel);
+  font-weight: 700;
+  background: radial-gradient(circle 46px at 50% 42%, var(--rings));
 }
 
 .tab {
@@ -236,10 +303,10 @@ h2 {
   position: absolute;
   top: 6px;
   left: calc(50% + 12px);
-  width: 10px;
-  height: 10px;
-  background: var(--gold-bright);
-  border: var(--px) solid var(--backdrop);
+  width: 12px;
+  height: 12px;
+  background: var(--fire);
+  border: var(--px) solid var(--panel);
   border-radius: 50%;
   pointer-events: none;
 }
@@ -248,25 +315,34 @@ h2 {
   display: block;
   width: 100%;
   min-height: 48px;
-  padding: 10px 14px;
-  background: var(--panel);
+  padding: 9px 14px;
+  background: var(--panel-raised);
   color: var(--text);
   border: var(--px) solid var(--gold);
-  border-radius: 0;
+  border-radius: var(--round);
   font: inherit;
+  font-weight: 700;
   text-align: center;
   cursor: pointer;
 }
 
 .btn:active {
   background: var(--gold);
-  color: var(--panel);
+  color: var(--on-gold);
 }
 
 .btn.primary {
-  background: var(--gold);
-  color: var(--panel);
-  font-weight: 700;
+  background: var(--fire-deep);
+  border-color: var(--key);
+  color: #fff6e0;
+  font-weight: 800;
+  /* The block's lower edge, inked heavier. */
+  box-shadow: inset 0 -4px 0 rgb(32 34 58 / 35%);
+}
+
+.btn.primary:active {
+  background: var(--key);
+  color: #fff6e0;
 }
 
 .btn.danger {
@@ -276,7 +352,7 @@ h2 {
 
 .btn.danger:active {
   background: var(--danger);
-  color: var(--panel);
+  color: var(--on-gold);
 }
 
 .file-button {
@@ -297,10 +373,10 @@ h2 {
   width: 100%;
   min-height: 48px;
   padding: 10px 12px;
-  background: var(--backdrop);
+  background: var(--panel-raised);
   color: var(--text);
   border: var(--px) solid var(--line);
-  border-radius: 0;
+  border-radius: var(--round);
   /* 16px or more, or iPhones zoom the page when the field is tapped. */
   font: inherit;
 }
@@ -327,6 +403,8 @@ h2 {
   gap: 16px;
   padding: 16px;
   padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  background: var(--panel);
+  border-top: 3px solid var(--fire);
 }
 
 .title {
@@ -335,7 +413,7 @@ h2 {
 }
 
 .title h1 {
-  font-size: 34px;
+  font-size: 40px;
   margin-bottom: 8px;
 }
 
@@ -360,7 +438,6 @@ h2 {
   color: inherit;
   font: inherit;
   text-align: left;
-  border-radius: 0;
 }
 
 button.card {
@@ -368,7 +445,7 @@ button.card {
 }
 
 button.card:active {
-  background: var(--panel);
+  background: var(--backdrop);
 }
 
 .card:focus-visible {
@@ -377,17 +454,22 @@ button.card:active {
 }
 
 .card.active {
-  border-color: var(--green);
+  border-color: var(--fire-deep);
+  box-shadow:
+    inset 0 0 0 2px var(--panel-raised),
+    inset 0 0 0 3px var(--fire-light);
 }
 
 .card.active h2,
 .card.active .hint,
 .doing {
-  color: var(--green);
+  color: var(--ember);
 }
 
 .card.locked {
   border-color: var(--line);
+  background: var(--panel);
+  box-shadow: none;
 }
 
 .card.locked h2 {
@@ -415,32 +497,39 @@ button.card:active {
 .level,
 .qty {
   color: var(--text);
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .bar {
   height: 12px;
+  overflow: hidden;
   background: var(--backdrop);
-  border: var(--px) solid var(--line);
+  border: var(--px) solid var(--gold);
+  border-radius: 6px;
 }
 
 .bar-fill {
   height: 100%;
   width: 0;
+  background-image: var(--hatch);
 }
 
 .bar.xp .bar-fill {
-  background: var(--gold);
+  background-color: var(--blue);
 }
 
 .bar.action .bar-fill {
-  background: var(--green);
+  background-color: var(--fire);
+  /* The bright end of the wick. */
+  border-right: 3px solid var(--fire-light);
 }
 
 .btn.back {
   width: auto;
   align-self: flex-start;
   min-height: 40px;
+  background: none;
   border-color: var(--line);
   color: var(--text-muted);
 }
@@ -456,8 +545,11 @@ button.card:active {
   right: 16px;
   bottom: 12px;
   padding: 10px 14px;
-  background: var(--gold);
-  color: var(--panel);
+  background: var(--panel);
+  border: var(--px) solid var(--gold);
+  border-radius: var(--round);
+  box-shadow: 0 0 0 2px var(--panel);
+  color: var(--gold-bright);
   font-weight: 700;
   text-align: center;
   pointer-events: none;
@@ -485,7 +577,7 @@ button.card:active {
   list-style: none;
   margin: 0;
   padding: 0;
-  border-top: var(--px) solid var(--line);
+  border-top: 1px solid var(--line);
 }
 
 .gains li {
@@ -493,7 +585,7 @@ button.card:active {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 0;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .gains .qty {
@@ -506,7 +598,7 @@ button.card:active {
 
 .level-up {
   color: var(--gold-bright);
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .bar.mastery {
@@ -515,7 +607,7 @@ button.card:active {
 }
 
 .bar.mastery .bar-fill {
-  background: var(--blue);
+  background-color: var(--brass);
 }
 
 .mastery-row {
@@ -525,7 +617,7 @@ button.card:active {
 }
 
 .mastery-level {
-  color: var(--blue);
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -539,6 +631,7 @@ button.card:active {
 
 .purse .qty {
   color: var(--gold-bright);
+  font-weight: 800;
 }
 
 .purse-line {
@@ -546,7 +639,7 @@ button.card:active {
 }
 
 .item-card {
-  border-color: var(--gold-bright);
+  border-color: var(--gold);
 }
 
 .facts {
@@ -571,8 +664,9 @@ button.card:active {
 }
 
 .btn.choice[aria-pressed='true'] {
-  border-color: var(--gold-bright);
-  color: var(--gold-bright);
+  background: var(--gold);
+  border-color: var(--gold);
+  color: var(--on-gold);
 }
 
 .btn:disabled {
@@ -592,9 +686,10 @@ button.card:active {
 
 .group-heading {
   color: var(--text-muted);
-  font-size: 15px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+  font-style: italic;
 }
 
 .inputs {
@@ -609,7 +704,7 @@ button.card:active {
   justify-content: space-between;
   gap: 12px;
   padding: 3px 0;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .inputs li.short .qty {
@@ -627,6 +722,7 @@ button.card:active {
 
 .card.short {
   border-color: var(--line);
+  box-shadow: none;
 }
 
 .card.short h2 {
@@ -645,7 +741,7 @@ button.card:active {
 }
 
 .bar.potion .bar-fill {
-  background: var(--violet);
+  background-color: var(--violet);
 }
 
 /* A class that sets `display` would otherwise show what `hidden` hides. */
@@ -664,7 +760,7 @@ button.card:active {
   padding: 0 4px;
   background: none;
   border: 0;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 3px double var(--gold);
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -677,7 +773,7 @@ button.card:active {
   margin-left: auto;
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
-  border-top: 8px solid var(--text-muted);
+  border-top: 8px solid var(--gold);
   transition: transform 0.15s;
 }
 
@@ -696,11 +792,10 @@ button.card:active {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 4px;
-  color: var(--gold);
-  font-size: 14px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
+  gap: 5px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -713,7 +808,8 @@ button.card:active {
 }
 
 .tier-chip.closed > canvas {
-  filter: grayscale(1) brightness(0.8);
+  filter: grayscale(1);
+  opacity: 0.6;
 }
 
 /* A locked row's padlock, before its name. */
@@ -766,7 +862,8 @@ button.card:active {
 }
 
 .tier-list-head {
-  color: var(--gold);
+  color: var(--gold-bright);
+  font-weight: 700;
 }
 
 .tier-list-text {
@@ -774,8 +871,8 @@ button.card:active {
 }
 
 /*
- * The character, drawn: standing on a lit floor in a dark room, framed like a
- * portrait. The canvas keeps the size it was drawn at (whole device pixels
+ * The character, drawn: standing on the boards of a dark room in three rings
+ * of lamplight, framed like a portrait. The canvas keeps the size it was drawn at (whole device pixels
  * to an art pixel); the room is no taller than the doll beside it, so he
  * fills it from the floor to just under its top. His soles are two art
  * pixels above the canvas's foot, a little in front of the floor's back edge,
@@ -790,13 +887,16 @@ button.card:active {
   flex: none;
   min-width: 0;
   padding: 0 0 14px;
-  background: linear-gradient(
-    to bottom,
-    var(--backdrop) calc(100% - var(--floor)),
-    var(--line) calc(100% - var(--floor)) calc(100% - var(--floor) + var(--px)),
-    var(--panel) calc(100% - var(--floor) + var(--px))
-  );
-  border: var(--px) solid var(--line);
+  background:
+    linear-gradient(
+      to bottom,
+      transparent calc(100% - var(--floor)),
+      var(--key) calc(100% - var(--floor)) calc(100% - var(--floor) + var(--px)),
+      #6d4530 calc(100% - var(--floor) + var(--px))
+    ),
+    radial-gradient(circle 190px at 50% 58%, var(--rings)), var(--night);
+  border: var(--px) solid var(--key);
+  border-radius: var(--round);
   overflow: hidden;
 }
 
@@ -809,7 +909,7 @@ button.card:active {
   width: 88px;
   height: 14px;
   border-radius: 50%;
-  background: var(--backdrop);
+  background: rgb(27 18 30 / 55%);
 }
 
 .figure > canvas {
@@ -880,6 +980,7 @@ button.card:active {
   right: 6px;
   left: 6px;
   overflow: hidden;
+  color: #fbf0d6;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -906,7 +1007,7 @@ button.card:active {
   z-index: 1;
   margin-top: -16px;
   padding: 16px 0 8px;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 /*
@@ -919,12 +1020,12 @@ button.card:active {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 12px;
   margin: 0;
-  padding: 8px 10px;
+  padding: 8px 4px;
   list-style: none;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.2;
-  background: var(--panel-raised);
-  border: var(--px) solid var(--line);
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .worn-lists > li {
@@ -969,8 +1070,9 @@ button.card:active {
   justify-content: flex-end;
   gap: 4px;
   padding: 8px 4px;
-  background: var(--panel);
+  background: var(--panel-raised);
   border: var(--px) solid var(--line);
+  border-radius: var(--round);
   text-align: center;
 }
 
@@ -982,8 +1084,10 @@ button.card:active {
 
 .totals dd {
   margin: 0;
-  color: var(--gold-bright);
-  font-size: 26px;
+  color: var(--text);
+  font-family: var(--display);
+  font-size: 30px;
+  font-weight: 800;
   line-height: 1;
 }
 
@@ -1003,7 +1107,7 @@ button.card:active {
   overflow: hidden;
   background: var(--panel-raised);
   border: var(--px) solid var(--gold);
-  border-radius: 0;
+  border-radius: var(--round);
   color: var(--text);
   font: inherit;
   cursor: pointer;
@@ -1016,8 +1120,8 @@ button.card:active {
 }
 
 .slot[aria-expanded='true'] {
-  border-color: var(--gold-bright);
-  outline: var(--px) solid var(--gold-bright);
+  border-color: var(--fire-deep);
+  outline: var(--px) solid var(--fire);
   outline-offset: 0;
 }
 
@@ -1041,16 +1145,18 @@ button.card:active {
   position: absolute;
   right: 4px;
   bottom: 2px;
-  font-size: 14px;
+  font-size: 16px;
+  font-weight: 800;
   line-height: 1;
   text-shadow:
-    1px 1px 0 var(--backdrop),
-    -1px -1px 0 var(--backdrop);
+    1px 1px 0 var(--panel-raised),
+    -1px -1px 0 var(--panel-raised),
+    1px -1px 0 var(--panel-raised),
+    -1px 1px 0 var(--panel-raised);
 }
 
 .slot-picker {
-  border-color: var(--gold-bright);
-  background: var(--panel);
+  border-color: var(--fire-deep);
 }
 
 /* The slot's name with Close beside it, and what is worn gives with Take off beside it. */
@@ -1068,7 +1174,7 @@ button.card:active {
 
 .slot-picker .worn {
   padding-bottom: 12px;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 /* A button beside words: a thumb's height, only as wide as its label. */
@@ -1134,8 +1240,9 @@ button.card:active {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  background: var(--backdrop);
+  background: var(--night);
   border: var(--px) solid var(--gold);
+  border-radius: var(--round);
 }
 
 .portrait.large {
@@ -1174,7 +1281,9 @@ button.card:active {
   border-radius: 50%;
   background: var(--panel);
   color: var(--text-muted);
-  font-size: 40px;
+  font-family: var(--display);
+  font-size: 44px;
+  font-weight: 800;
 }
 
 .portrait.small.blank > span {
@@ -1214,11 +1323,11 @@ button.card:active {
 }
 
 .bar.health .bar-fill {
-  background: var(--green);
+  background-color: var(--green);
 }
 
 .bar.foe .bar-fill {
-  background: var(--danger);
+  background-color: var(--danger);
 }
 
 .bar.swing {
@@ -1226,7 +1335,7 @@ button.card:active {
 }
 
 .bar.swing .bar-fill {
-  background: var(--text-muted);
+  background-color: var(--text-muted);
 }
 
 /* The line the character eats below, marked on their health bar. */
@@ -1238,8 +1347,8 @@ button.card:active {
   position: absolute;
   top: -3px;
   bottom: -3px;
-  width: var(--px);
-  background: var(--gold-bright);
+  width: 3px;
+  background: var(--fire);
 }
 
 .eat-line {
@@ -1273,7 +1382,7 @@ button.card:active {
 
 /* Thieving: the bar runs down in red while the thief lies low after being caught. */
 .bar.action.stun .bar-fill {
-  background: var(--danger);
+  background-color: var(--danger);
 }
 
 .chance {
@@ -1327,8 +1436,9 @@ button.card:active {
 .award {
   flex: none;
   padding: 8px 12px;
-  background: var(--panel);
-  border: var(--px) solid var(--gold-bright);
+  background: var(--panel-raised);
+  border: var(--px) solid var(--gold);
+  border-radius: var(--round);
   text-align: center;
 }
 
@@ -1339,7 +1449,9 @@ button.card:active {
 
 .award-name {
   color: var(--gold-bright);
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 800;
 }
 
 .achievements {
@@ -1356,8 +1468,9 @@ button.card:active {
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  background: var(--panel-raised);
+  background: var(--panel);
   border: var(--px) solid var(--line);
+  border-radius: var(--round);
 }
 
 .achievement > .stack {
@@ -1370,6 +1483,7 @@ button.card:active {
 }
 
 .achievement.earned {
+  background: var(--panel-raised);
   border-color: var(--gold);
 }
 
@@ -1403,11 +1517,13 @@ button.card:active {
   justify-content: center;
   aspect-ratio: 1;
   min-height: 48px;
-  border: var(--px) solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
   background: var(--panel);
 }
 
 .log-item.found {
+  background: var(--panel-raised);
   border-color: var(--gold);
 }
 
@@ -1429,7 +1545,10 @@ button.card:active {
 }
 
 .log-item .unknown {
-  color: var(--text-muted);
+  color: var(--line);
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 800;
 }
 
 .log-caption {
@@ -1451,7 +1570,7 @@ button.card:active {
 
 /* The general store: the dear things stand out a little. */
 .panel.dear {
-  border-color: var(--gold-bright);
+  border-color: var(--brass);
 }
 
 /*
@@ -1496,14 +1615,15 @@ button.card:active {
   min-width: 56px;
   padding: 4px 8px;
   border: var(--px) solid var(--line);
+  border-radius: var(--round);
   color: var(--text-muted);
   text-align: center;
 }
 
 .btn.switch[aria-checked='true'] .switch-state {
-  background: var(--gold);
-  border-color: var(--gold);
-  color: var(--panel);
+  background: var(--fire-deep);
+  border-color: var(--fire-deep);
+  color: #fff6e0;
   font-weight: 700;
 }
 
@@ -1543,7 +1663,7 @@ button.card:active {
 }
 
 .bank-purse .qty {
-  font-size: 20px;
+  font-size: 23px;
 }
 
 .store-door {
@@ -1608,21 +1728,21 @@ button.card:active {
 .chip {
   flex: none;
   min-height: 40px;
-  padding: 4px 12px;
-  background: var(--panel);
+  padding: 4px 13px;
+  background: none;
   color: var(--text-muted);
   border: var(--px) solid var(--line);
-  border-radius: 0;
+  border-radius: 20px;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .chip[aria-pressed='true'] {
-  color: var(--panel);
+  color: var(--on-gold);
   background: var(--gold);
   border-color: var(--gold);
-  font-weight: 700;
 }
 
 .chip:focus-visible,
@@ -1655,21 +1775,21 @@ button.card:active {
   min-height: 48px;
   padding: 0;
   background: var(--panel-raised);
-  border: var(--px) solid var(--line);
-  border-radius: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
 .bank-cell:active {
-  background: var(--panel);
+  background: var(--backdrop);
 }
 
 .bank-cell[aria-pressed='true'] {
-  border-color: var(--gold-bright);
-  background: var(--panel);
-  box-shadow: inset 0 0 0 var(--px) var(--gold-bright);
+  border-color: var(--fire-deep);
+  background: radial-gradient(circle at 50% 50%, var(--rings)), var(--panel-raised);
+  box-shadow: inset 0 0 0 var(--px) var(--fire);
 }
 
 .bank-cell.gone {
@@ -1680,15 +1800,18 @@ button.card:active {
 .cell-qty {
   position: absolute;
   right: 3px;
-  bottom: 0;
+  bottom: 1px;
   font-size: 16px;
+  font-weight: 800;
   line-height: 1;
   color: var(--text);
   text-shadow:
-    1px 0 var(--backdrop),
-    -1px 0 var(--backdrop),
-    0 1px var(--backdrop),
-    0 -1px var(--backdrop);
+    1.5px 0 var(--panel-raised),
+    -1.5px 0 var(--panel-raised),
+    0 1.5px var(--panel-raised),
+    0 -1.5px var(--panel-raised),
+    1px 1px var(--panel-raised),
+    -1px -1px var(--panel-raised);
   pointer-events: none;
 }
 
@@ -1729,8 +1852,8 @@ button.card:active {
   display: flex;
   flex-direction: column;
   background: var(--panel-raised);
-  border-top: var(--px) solid var(--gold-bright);
-  box-shadow: 0 -8px 16px rgb(0 0 0 / 35%);
+  border-top: 3px solid var(--key);
+  box-shadow: 0 -10px 0 rgb(32 34 58 / 12%);
 }
 
 .bank-sheet .item-card {
@@ -1745,7 +1868,7 @@ button.card:active {
   justify-content: flex-start;
   gap: 10px;
   padding: 6px 12px 6px 16px;
-  border-bottom: var(--px) solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 .sheet-title {
@@ -1813,7 +1936,8 @@ button.card:active {
 
 .cell-price {
   color: var(--gold-bright);
-  font-size: 16px;
+  font-size: 17px;
+  font-weight: 800;
   line-height: 1;
 }
 
@@ -1841,7 +1965,7 @@ button.card:active {
   display: flex;
   align-items: stretch;
   background: var(--backdrop);
-  border-top: var(--px) solid var(--line);
+  border-top: 3px solid var(--fire);
 }
 
 .now-doing {
@@ -1871,8 +1995,10 @@ button.card:active {
   flex: none;
   display: flex;
   align-items: flex-end;
-  align-self: flex-end;
+  align-self: stretch;
   overflow: hidden;
+  margin-left: -8px;
+  padding: 0 8px;
 }
 
 .now-stage .work-stage {
@@ -1888,8 +2014,9 @@ button.card:active {
 }
 
 .now-line {
-  color: var(--green);
-  font-size: 16px;
+  color: var(--gold-bright);
+  font-size: 18px;
+  font-weight: 700;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1899,8 +2026,19 @@ button.card:active {
   color: var(--text-muted);
 }
 
+.now-strip.resting {
+  border-top-color: var(--line);
+}
+
+/* The hearth: whoever is at work stands in the light of it. */
+.now-strip:not(.resting) .now-stage {
+  background: radial-gradient(circle 60px at 50% 78%, var(--rings));
+}
+
 .now-text .bar {
-  height: 8px;
+  height: 9px;
+  border-width: 1px;
+  border-color: var(--line);
 }
 
 .now-text .bar[hidden] {
@@ -1908,7 +2046,7 @@ button.card:active {
 }
 
 .now-detail {
-  font-size: 14px;
+  font-size: 15px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1947,7 +2085,7 @@ button.card:active {
 
 .now-strip.folded .now-line {
   flex: 0 1 auto;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .now-strip.folded .now-text .bar {
@@ -1965,14 +2103,16 @@ button.card:active {
   display: none;
 }
 
-/* The hero at work on the running action's card, standing on a line of ground. */
+/* The hero at work on the running action's card, in the hearth's three rings of light. */
 .work-row {
   display: flex;
   justify-content: center;
-  margin: -4px -14px 0;
-  padding-top: 4px;
-  border-bottom: var(--px) solid var(--line);
-  background: var(--panel);
+  margin: -4px -8px 0;
+  padding-top: 6px;
+  border: var(--px) solid var(--key);
+  border-bottom-width: 5px;
+  border-radius: var(--round);
+  background: radial-gradient(circle 120px at 50% 74%, var(--rings)), var(--night);
 }
 
 .work-row .work-stage {
@@ -1986,10 +2126,10 @@ button.card:active {
   justify-content: space-between;
   gap: 12px;
   padding: 8px 14px 0;
-  background: var(--panel-raised);
-  border: var(--px) solid var(--gold);
-  border-bottom-width: 6px;
-  border-bottom-color: var(--line);
+  background: radial-gradient(circle 180px at 32% 80%, var(--rings)), var(--night);
+  border: var(--px) solid var(--key);
+  border-bottom: 6px solid #6d4530;
+  border-radius: var(--round);
 }
 
 .duel-hero {
@@ -2025,7 +2165,6 @@ button.card:active {
   position: absolute;
   top: 0;
   left: 0;
-  image-rendering: pixelated;
 }
 
 .title-words {
@@ -2034,8 +2173,8 @@ button.card:active {
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 34px;
-  color: var(--gold-bright);
+  font-size: 42px;
+  color: var(--dusk-glow);
 }
 
 .title-screen.drawn .title-words {
@@ -2056,15 +2195,37 @@ button.card:active {
   padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* A board nailed to the jetty's posts, a nail at each corner. */
 .btn.title-go {
   width: min(100%, 280px);
-  min-height: 52px;
-  font-size: 20px;
-  box-shadow: 0 4px 0 var(--backdrop);
+  min-height: 60px;
+  border: 3px solid #12132a;
+  border-radius: 3px;
+  color: #fbf0d6;
+  font-family: var(--display);
+  font-size: 25px;
+  background:
+    radial-gradient(circle at 12px 14px, #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at 12px calc(100% - 14px), #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 12px) 14px, #12132a 2.5px, transparent 3px),
+    radial-gradient(circle at calc(100% - 12px) calc(100% - 14px), #12132a 2.5px, transparent 3px),
+    linear-gradient(
+      #9a6448 0 3px,
+      #744734 3px 20%,
+      #683e2f 20% calc(20% + 2px),
+      #744734 calc(20% + 2px) 78%,
+      #683e2f 78% calc(100% - 4px),
+      #4a2c28 calc(100% - 4px)
+    );
+}
+
+.btn.title-go:active {
+  filter: brightness(1.2);
 }
 
 .title-who {
   color: var(--text);
+  font-weight: 700;
   text-shadow:
     1px 1px 0 var(--backdrop),
     -1px -1px 0 var(--backdrop),
@@ -2075,20 +2236,22 @@ button.card:active {
 
 .title-version {
   color: var(--dusk-glow);
-  font-size: 14px;
+  font-size: 15px;
   opacity: 0.8;
 }
 
 /* The Dungeons card on the Combat page: one row a landing on the harbour chart. */
 .dungeons h3 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 700;
+  font-family: var(--display);
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.15;
   color: var(--text);
 }
 
 .dungeon-row + .dungeon-row {
-  border-top: var(--px) solid var(--line);
+  border-top: 1px solid var(--line);
   padding-top: 10px;
 }
 
@@ -2120,7 +2283,7 @@ button.card:active {
   margin-left: auto;
   border-left: 6px solid transparent;
   border-right: 6px solid transparent;
-  border-top: 8px solid var(--text-muted);
+  border-top: 8px solid var(--gold);
   transition: transform 0.15s;
 }
 
@@ -2179,8 +2342,9 @@ button.card:active {
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
-  background: var(--panel-raised);
-  border: var(--px) solid var(--line);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--round);
 }
 
 .dungeon-day[hidden] {
@@ -2195,17 +2359,18 @@ button.card:active {
 }
 
 .day-name {
-  font-size: 16px;
-  color: var(--dusk-glow);
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--gold-bright);
 }
 
 .challenges-head {
   margin: 4px 0 0;
-  font-size: 15px;
-  font-weight: 400;
+  font-family: var(--display);
+  font-size: 17px;
+  font-weight: 700;
+  font-style: italic;
   color: var(--text-muted);
-  letter-spacing: 1px;
-  text-transform: uppercase;
 }
 
 .challenges {
@@ -2234,7 +2399,7 @@ button.card:active {
 }
 
 .challenge .reward {
-  color: var(--gold);
+  color: var(--text-muted);
 }
 
 .challenge.done .reward,
@@ -2251,16 +2416,16 @@ button.card:active {
 }
 
 .panel.idle-run {
-  border-color: var(--green);
+  border-color: var(--fire-deep);
 }
 
 .panel.idle-run h2 {
-  color: var(--green);
+  color: var(--ember);
 }
 
 /* A new character's first-steps card, at the top of the Skills tab until put away. */
 .first-steps {
-  border-color: var(--gold-bright);
+  border-color: var(--fire-deep);
 }
 
 .first-steps .row > .btn {
@@ -2275,7 +2440,9 @@ button.card:active {
 .house-frame {
   margin: 0 -16px;
   padding: 6px 0 0;
-  background: var(--backdrop);
+  background: var(--night);
+  border-top: var(--px) solid var(--key);
+  border-bottom: var(--px) solid var(--key);
   overflow: hidden;
 }
 
@@ -2298,7 +2465,6 @@ button.card:active {
   padding: 0;
   background: none;
   border: 0;
-  border-radius: 0;
   color: var(--text);
   font: inherit;
   cursor: pointer;
@@ -2306,11 +2472,12 @@ button.card:active {
 
 /* A plus where something could go; its whole outline only while its card is open. */
 .house-spot[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 var(--px) var(--gold-bright);
+  box-shadow: inset 0 0 0 var(--px) var(--fire-light);
+  border-radius: var(--round);
 }
 
 .house-spot.ghost[aria-pressed='true'] {
-  border: var(--px) dashed var(--gold-bright);
+  border: var(--px) dashed var(--fire-light);
   box-shadow: none;
 }
 
@@ -2323,20 +2490,20 @@ button.card:active {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   background: var(--panel);
-  border: var(--px) solid var(--line);
+  border: var(--px) solid var(--key);
+  border-radius: 50%;
   color: var(--text-muted);
-  font-size: 20px;
+  font-size: 22px;
+  font-weight: 700;
   line-height: 1;
 }
 
 .ghost.ready > .house-plus {
-  background: var(--gold);
-  border-color: var(--gold-bright);
-  color: var(--panel);
-  font-weight: 700;
+  background: var(--fire);
+  color: #fff6e0;
 }
 
 .house-row {

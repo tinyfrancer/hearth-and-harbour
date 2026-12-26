@@ -10,9 +10,10 @@
  */
 import { DEPTH } from '../depth';
 import type { Mat } from '../town2/ramps';
+import { legsFrom, boots } from './legs';
 import { cloth, runs, type Extent, type Gear2, type Part2 } from './engine';
 
-const { LEGS, FEET, SHIRT, BELT } = DEPTH;
+const { LEGS, SHIRT, BELT } = DEPTH;
 
 /**
  * A part on the weapon forearm. Since B9 both bodies share that forearm (the
@@ -212,15 +213,8 @@ const LINEN_TUNIC: Gear2 = {
     ),
   ],
 };
-/** The legs: the near one straight under the weight, the far one eased, its knee in. */
-export const LEGS_SHAPE: readonly Extent[] = [
-  ...rows(44, 50, 21, 28),
-  ...rows(51, 53, 21, 27),
-  ...rows(54, 60, 21, 27),
-  ...rows(44, 50, 29, 35),
-  ...rows(51, 53, 29, 34),
-  ...rows(54, 60, 30, 35),
-];
+/** The legs, from under the tunic's hem down. */
+export const LEGS_SHAPE: readonly Extent[] = legsFrom(44);
 const trousers = (
   id: string,
   mat: Mat,
@@ -233,40 +227,23 @@ const trousers = (
       steps,
       folds: [
         [
-          [51, 31],
-          [52, 31],
-          [53, 32],
+          [51, 33],
+          [53, 34],
         ],
         [
-          [57, 24],
-          [58, 25],
+          [56, 23],
+          [59, 24],
         ],
       ],
       fix: [
         [28, 44, 4],
         [29, 44, 4],
         [22, 52, 1],
-        [30, 52, 1],
+        [32, 52, 1],
       ],
     }),
   ],
 });
-
-const BOOTS: Part2 = runs(
-  FEET,
-  [
-    [61, [21, '0112234'], [30, '011234']],
-    [62, [21, '1222334'], [30, '122334']],
-    [63, [21, '1222334'], [30, '1222334']],
-    [64, [20, '12222334'], [30, '1222334']],
-    [65, [20, '12222334'], [29, '122223344']],
-    [66, [20, '01222334'], [29, '012223344']],
-    [67, [20, '11223344'], [29, '112233344']],
-    [68, [20, '44444455'], [29, '444444455']],
-    [69, [20, '55555555'], [29, '555555555']],
-  ],
-  { mat: 'leather' },
-);
 
 const BELT_PART: Part2 = runs(
   BELT,
@@ -283,6 +260,6 @@ export const CLOTHES2: readonly Gear2[] = [
   LINEN_TUNIC,
   trousers('grey_trousers', 'cloth'),
   trousers('linen_trousers', 'linen', [2, 3, 3, 4]),
-  { id: 'leather_boots', slot: 'feet', parts: [BOOTS] },
+  { id: 'leather_boots', slot: 'feet', parts: [boots('leather')] },
   { id: 'leather_belt', slot: 'belt', parts: [BELT_PART] },
 ];

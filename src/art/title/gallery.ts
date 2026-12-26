@@ -23,11 +23,11 @@ export function titleGallery(): { button: HTMLElement; section: HTMLElement } {
   const section = el('div', 'gallery-title');
   section.id = 'title-scene';
   section.append(
-    el('h3', 'gallery-subhead', 'The title screen (B14): the harbour at dusk'),
+    el('h3', 'gallery-subhead', 'The title screen: the harbour at nightfall'),
     el(
       'p',
       'gallery-caption muted',
-      'The town across the water as the lamps come on, at three phone sizes, moving as it will (water, smoke, lamps, stars, clouds, gulls, the flag, the buoy). The dashed box is where the menu may put its button and version line.',
+      'The town across the water as the lamps come on, at three phone sizes, moving as it will (water, smoke, lamps, stars, clouds, gulls, the flag, the buoy), and a traveller on the jetty. The dashed box is where the menu may put its button and version line.',
     ),
   );
   const body = el('div', 'gallery-title-body');
@@ -48,7 +48,7 @@ export function titleGallery(): { button: HTMLElement; section: HTMLElement } {
 function draw(body: HTMLElement): void {
   const dpr = window.devicePixelRatio || 1;
   const scenes = SIZES.map(([w, h]) => {
-    const t = titleScene(w, h, dpr);
+    const t = titleScene(w, h, dpr, { look: {}, worn: [] });
     const frame = el('figure', 'gallery-shot');
     const screen = el('div', 'gallery-title-screen');
     screen.style.width = `${w}px`;

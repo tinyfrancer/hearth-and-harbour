@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import {
   FIGURE2_ANCHOR_X,
   FIGURE2_SOLE_Y,
@@ -88,6 +89,6 @@ describe('the hero standing turned (B17)', () => {
     expect(characterThreeQuarterPicture2({}, ['iron_helmet'], 2)).toBe(a);
     expect(characterThreeQuarterPicture2({}, ['iron_helmet'], 1)).not.toBe(a);
     const canvas = characterThreeQuarter2({}, ['iron_helmet'], 'dusk', 1);
-    expect([canvas.width, canvas.height]).toEqual([56, 72]);
+    expect([canvas.width, canvas.height]).toEqual([56 * DETAIL, 72 * DETAIL]);
   });
 });

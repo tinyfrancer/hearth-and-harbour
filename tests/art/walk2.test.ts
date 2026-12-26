@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import { DEFAULT_LOOK, LOOK_CHOICES } from '../../src/art/character';
 import {
   FIGURE2_ANCHOR_X,
@@ -151,11 +152,11 @@ describe('the walk door', () => {
     expect(characterWalk2(DEFAULT_LOOK, ['iron_sword'], 'day', 'right', 3)).toBe(a);
     expect(characterWalk2(DEFAULT_LOOK, ['iron_sword'], 'day', 'right', 11)).toBe(a);
     expect(characterWalk2(DEFAULT_LOOK, ['iron_sword'], 'dusk', 'right', 3)).not.toBe(a);
-    expect([a.width, a.height]).toEqual([56, 72]);
-    expect(characterWalk2(DEFAULT_LOOK, ['iron_sword'], 'day', 'up', 3).width).toBe(56);
-    expect(characterIdle2(DEFAULT_LOOK, [], 'day', 1).width).toBe(56);
-    expect(townsfolkWalk2('smith', 'day', 'down', 0)?.width).toBe(56);
-    expect(townsfolkWalk2('smith', 'day', 'up', 0)?.width).toBe(56);
+    expect([a.width, a.height]).toEqual([56 * DETAIL, 72 * DETAIL]);
+    expect(characterWalk2(DEFAULT_LOOK, ['iron_sword'], 'day', 'up', 3).width).toBe(56 * DETAIL);
+    expect(characterIdle2(DEFAULT_LOOK, [], 'day', 1).width).toBe(56 * DETAIL);
+    expect(townsfolkWalk2('smith', 'day', 'down', 0)?.width).toBe(56 * DETAIL);
+    expect(townsfolkWalk2('smith', 'day', 'up', 0)?.width).toBe(56 * DETAIL);
     expect(townsfolkWalk2('nobody', 'day', 'down', 0)).toBeNull();
     expect(townsfolkWalkPicture2('nobody', 'left', 0)).toBeNull();
     expect(townsfolkWalkPicture2('nobody', 'up', 0)).toBeNull();
@@ -575,10 +576,10 @@ describe('the townsfolk walking', () => {
   });
 });
 
-/** How many iris pixels a picture shows. */
+/** How many cells of eye a picture shows, its line aside. */
 function eyes(g: TGrid): number {
-  const iris = pixels({ at: [0, 0], depth: 0, rows: ['I'] })[0]![2];
-  return [...g.d].filter((c) => c === iris).length;
+  const eye = pixels({ at: [0, 0], depth: 0, rows: ['K'] })[0]![2] >> 3;
+  return [...g.d].filter((c) => c >> 3 === eye && (c & 7) < 6).length;
 }
 
 /** The hand rule at a fist found in a front or back frame: the grip under the fingers, the weapon above and below. */

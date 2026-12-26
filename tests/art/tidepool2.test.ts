@@ -154,7 +154,7 @@ describe('dungeon themes (B15)', () => {
         expect(b.d, k).toEqual(a.d);
         tiles.add(a.d);
       }
-    expect(tiles.hex).toBe('8faf45c3');
+    expect(tiles.hex).toBe('cfe5beb');
     const rooms = new Hash();
     const lit = new Hash();
     for (const rows of [POOLS2, STORE2])
@@ -168,7 +168,7 @@ describe('dungeon themes (B15)', () => {
         );
       }
     expect(rooms.hex).toBe('30004be8');
-    expect(lit.hex).toBe('83b53174');
+    expect(lit.hex).toBe('ec9bb385');
     const props = new Hash();
     for (const id of GROTTO_PROPS) props.add(dungeonProp2(id)!.picture.grid.d);
     expect(props.hex).toBe('2fc45ef');
@@ -180,8 +180,8 @@ describe('dungeon themes (B15)', () => {
       }
     expect(doors.hex).toBe('6dd7bc91');
     // Every colour the grotto had as it was: the town's and the cave's; new ramps only appended.
-    expect(hashOf(CAVE_DUSK.rgb.subarray(0, 1560))).toBe('11bd6cb8');
-    expect(hashOf(CAVE_DUSK.rgb.subarray(400 * 24, 411 * 24))).toBe('7186852');
+    expect(hashOf(CAVE_DUSK.rgb.subarray(0, 1560))).toBe('e4967b6a');
+    expect(hashOf(CAVE_DUSK.rgb.subarray(400 * 24, 411 * 24))).toBe('876b17c0');
   });
 
   it('draws every tile kind in the tide-pool look, on the same 24-pixel cells, never the grotto’s', () => {

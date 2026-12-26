@@ -77,13 +77,13 @@ export function canvasFit(box: Size, dpr: number): { css: Size; device: Size } {
 }
 
 /**
- * The canvas for a scene drawn at one canvas pixel per art pixel and
- * enlarged by the browser (`image-rendering: pixelated`): `art` is the
- * canvas's own size, `device` and `css` what it covers on screen, `scale` the
- * whole number of device pixels each art pixel becomes.
+ * The canvas for a scene drawn at its prints' own dots and enlarged by the
+ * browser: `art` is what it covers in art pixels, `device` and `css` what it
+ * covers on screen, `scale` the whole number of device pixels each art pixel
+ * becomes.
  *
- * A frame then writes a ninth of the pixels it would at 3 device pixels an
- * art pixel, and the enlarging is the compositor's. For it to stay crisp the
+ * A frame then writes far fewer dots than the screen has, and the enlarging
+ * is the compositor's. For nothing to swim as the camera moves the
  * enlargement must be exactly `scale` both ways: so the canvas covers a whole
  * number of art pixels, each `scale` device pixels, and its CSS size is a
  * whole number of device pixels (`cssStep`). Where the box is not such a

@@ -4,8 +4,7 @@
  * creature, the captain) and the poses each has, so the scene asks for an id,
  * a pose and a frame and gets a picture and where it stands.
  */
-import type { Picture2, TGrid } from '../town2/cells';
-import type { Glow } from '../raster';
+import { figurePicture, type Picture2, type TGrid } from '../town2/cells';
 import { BEASTS, beastGrid, fallenBeast, type BeastPose } from './beasts';
 import { bossFrame, BOSS_FRAMES, type BossPhase } from './boss';
 import { MONKEY_FRAMES, monkeyFrame } from './monkey';
@@ -225,7 +224,7 @@ export function foe2Frames(id: string): Readonly<Record<Foe2Pose, number>> | nul
   return drawn && { ...drawn, flash: drawn.hurt };
 }
 
-const pic = (grid: TGrid, glows: readonly Glow[] = []): Picture2 => ({ grid, glows });
+const pic = figurePicture;
 const made = new Map<string, Foe2Frame>();
 
 /**

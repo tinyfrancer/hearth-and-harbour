@@ -19,7 +19,7 @@
  * a lantern hangs about a metre and a half up, so its pool is on the floor
  * in front of the wall, not on the rock above it.
  */
-import { darker, hash, isMat, type TGrid } from '../town2/cells';
+import { darker, isMat, type TGrid } from '../town2/cells';
 import { noise } from '../town2/texture';
 import type { Glow } from '../raster';
 import type { Dungeon2Theme } from './theme';
@@ -103,8 +103,20 @@ export function burrowLevel2(lights: readonly Light2[], x: number, y: number): 0
     const dy = (y + 0.5 - (l.y + l.drop)) / (l.pool * L.squash);
     t = Math.min(t, Math.hypot(dx, dy));
   }
-  const u = t + (noise(x, y, 4, 211) - 0.5) * 2 * L.ragged + (hash(x, y, 7) - 0.5) * 0.04;
+  const u = t + poolRag(x, y, L.ragged);
   return u < 1 ? 0 : u < 1.5 ? 1 : u < 2.2 ? 2 : 3;
+}
+
+/**
+ * How far in or out a pool's edge wanders at a place, at most `by` either way:
+ * slow curves, as a hand cuts round a light, laid by place so every pool and
+ * every layer of the dark is cut along the same line.
+ */
+export function poolRag(x: number, y: number, by: number): number {
+  const a = Math.sin(x * 0.13 + 1.6 * Math.sin(y * 0.071));
+  const b = Math.sin(y * 0.17 - x * 0.05 + 2);
+  const c = Math.sin(x * 0.31 + y * 0.23);
+  return (a * 0.45 + b * 0.35 + c * 0.2) * by;
 }
 
 /**
@@ -164,7 +176,7 @@ export function lightGround2(
         const dy = (y + 0.5 - (l.y + l.drop)) / (l.pool * L.squash);
         t = Math.min(t, Math.hypot(dx, dy));
       }
-      const rag = (noise(x, y, 4, 211) - 0.5) * 2 * L.ragged + (hash(x, y, 7) - 0.5) * 0.04;
+      const rag = poolRag(x, y, L.ragged);
       const u = t + rag;
       let steps = 0;
       // Planks are not lifted at the heart (B11: their warm wood under the warm glow read orange).

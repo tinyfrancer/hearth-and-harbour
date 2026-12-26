@@ -5,7 +5,8 @@ import { ROWBOAT_LANTERN_AT, town2Facts, town2Piece } from '../../src/art/town2/
 import { dungeonDoor2, dungeonProp2, FOE2_SIZES } from '../../src/art/dungeonArt2';
 import { measureFoe2 } from '../../src/art/dungeon2/sizes';
 import { DAYLIGHT2_RGB, flicker2, SHAFT_LIGHT2 } from '../../src/art/dungeon2/light';
-import { addGlow, type Glow } from '../../src/art/raster';
+import { shedOn, type Glow } from '../../src/art/raster';
+import { DUSK2 } from '../../src/art/town2/ramps';
 import { GLOW_RGB } from '../../src/art/palette';
 import { CHART2_LANDINGS, harbourChart2 } from '../../src/art/chart';
 import { townsfolkWalkPicture2 } from '../../src/art/character2';
@@ -97,14 +98,16 @@ describe('the tide-pool cave by daylight (B16)', () => {
   });
 
   it('colours a glow by its own light, and a lamp’s when it has none', () => {
-    const px = () => new Float64Array([0, 0, 0, 255]);
+    // A lit dot on bare paper is the light's own ink, however thin it lies.
     const at = (glow: Partial<Glow>) => {
-      const p = px();
-      addGlow(p, 1, 1, { x: 0.5, y: 0.5, radius: 4, strength: 1, ...glow });
-      return Array.from(p.subarray(0, 3)).map(Math.round);
+      const pull = { width: 9, height: 9, data: new Uint8ClampedArray(9 * 9 * 4) };
+      shedOn(pull, 1, [{ x: 4.5, y: 4.5, radius: 8, strength: 1, ...glow }], DUSK2);
+      return Array.from(pull.data.subarray(40 * 4, 40 * 4 + 3));
     };
-    expect(at({})).toEqual([...GLOW_RGB]);
-    expect(at({ rgb: DAYLIGHT2_RGB })).toEqual([...DAYLIGHT2_RGB]);
+    const near = (a: readonly number[], b: readonly number[]) =>
+      a.forEach((v, i) => expect(Math.abs(v - b[i]!)).toBeLessThanOrEqual(2));
+    near(at({}), GLOW_RGB);
+    near(at({ rgb: DAYLIGHT2_RGB }), DAYLIGHT2_RGB);
   });
 
   it('draws the light shaft’s body, broken, so it shows without its glows', () => {

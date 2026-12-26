@@ -1,4 +1,5 @@
 import type { Palette } from '../art/palette';
+import { DETAIL, artW } from '../art/town2/raster';
 import type { Picture } from '../art/raster';
 import { h } from '../ui/dom';
 import type { View } from '../ui/view';
@@ -51,6 +52,26 @@ const unionOf = (a: Box, b: Box): Box => {
   const y = Math.min(a.y, b.y);
   return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
 };
+
+/**
+ * Sizes an overlay canvas for a patch `at` device pixels big. Grown to fit,
+ * never shrunk by a little: a canvas's size changed every frame is new memory
+ * every frame. A canvas new from the page has a size of its own (300 by 150)
+ * and none on screen until it is told one, even when the patch is that size.
+ */
+export function fitOverlay(
+  c: HTMLCanvasElement,
+  at: { readonly w: number; readonly h: number },
+  dpr: number,
+): void {
+  const w = Math.max(at.w, c.width < at.w * 2 ? c.width : 0);
+  const tall = Math.max(at.h, c.height < at.h * 2 ? c.height : 0);
+  if (c.width === w && c.height === tall && c.style.width) return;
+  c.width = w;
+  c.height = tall;
+  c.style.width = `${w / dpr}px`;
+  c.style.height = `${tall / dpr}px`;
+}
 
 /**
  * The overlay's boxes gathered into at most `most` boxes to draw on: two are
@@ -116,7 +137,7 @@ function imageOf(look: Look, palette: Palette): HTMLCanvasElement | null {
 }
 
 /** How wide a look is, in art pixels. */
-const widthOf = (look: Look): number => (isPicture(look) ? look.grid.w : look.width);
+const widthOf = (look: Look): number => (isPicture(look) ? look.grid.w : artW(look));
 
 /** The map with everything that stands still on it, composed once, and those things in depth order. */
 export interface StillPicture {
@@ -382,12 +403,10 @@ export interface StageOptions {
   /** How far above the walker's feet the camera looks, in art pixels: `FOCUS_RISE` by default. */
   readonly focusRise?: number;
   /**
-   * Draw at one canvas pixel per art pixel and let the browser enlarge the
-   * canvas by the whole scale (`image-rendering: pixelated`), rather than
-   * drawing every device pixel: a ninth of the work a frame at 3x. For a
-   * scene of nothing but whole art pixels (the town); a scene that writes
-   * words or thin lines at device resolution (a dungeon's fight) keeps the
-   * default.
+   * Draw at the prints' own dots (`DETAIL` to an art pixel) and let the
+   * browser enlarge the canvas to the screen, rather than drawing every
+   * device pixel: under half the work a frame at 3x. Words and thin lines go
+   * in the `overlay`, at the screen's own resolution.
    */
   readonly pixelated?: boolean;
   /**
@@ -646,7 +665,7 @@ export function stage(options: StageOptions): View {
     });
   };
 
-  /** The canvas's own size when it is drawn at one pixel per art pixel (`pixelated`). */
+  /** How many art pixels the canvas covers when it holds the prints' own dots (`pixelated`). */
   let artSize: Size = { width: 0, height: 0 };
 
   /** Sizes the canvas to the scene's box: whole CSS pixels, whole device pixels, never stretched. */
@@ -770,8 +789,10 @@ export function stage(options: StageOptions): View {
     const made = art.still ? art.still(palette) : ground && stillOf(scene, ground, palette, turned);
     // Art that cannot be painted (jsdom) means no context is asked for either.
     if (!made) return;
-    // Pixelated, the canvas holds one pixel per art pixel and the browser enlarges it.
-    const backing = options.pixelated ? artSize : device;
+    // Pixelated, the canvas holds the prints' own dots and the browser enlarges it.
+    const backing = options.pixelated
+      ? { width: artSize.width * DETAIL, height: artSize.height * DETAIL }
+      : device;
     if (canvas.width !== backing.width || canvas.height !== backing.height) {
       canvas.width = backing.width;
       canvas.height = backing.height;
@@ -842,7 +863,7 @@ export function stage(options: StageOptions): View {
 
     const frame: Frame = {
       backdrop: palette.colours.navy2,
-      scale: options.pixelated ? 1 : scale,
+      scale: options.pixelated ? DETAIL : scale,
       camera: cam,
       still: made.still,
       standing: made.standing,
@@ -940,15 +961,7 @@ export function stage(options: StageOptions): View {
         }
         return;
       }
-      // Grown to fit, never shrunk by a little: a canvas's size changed every frame is new memory every frame.
-      const w = Math.max(at.w, c.width < at.w * 2 ? c.width : 0);
-      const hgt = Math.max(at.h, c.height < at.h * 2 ? c.height : 0);
-      if (c.width !== w || c.height !== hgt) {
-        c.width = w;
-        c.height = hgt;
-        c.style.width = `${w / dpr}px`;
-        c.style.height = `${hgt / dpr}px`;
-      }
+      fitOverlay(c, at, dpr);
       const place = `translate(${at.x / dpr}px, ${at.y / dpr}px)`;
       if (c.style.transform !== place) c.style.transform = place;
       if (c.style.visibility !== '') c.style.visibility = '';
@@ -958,7 +971,7 @@ export function stage(options: StageOptions): View {
       tc.setTransform(1, 0, 0, 1, 0, 0);
       tc.clearRect(0, 0, c.width, c.height);
       tc.setTransform(per, 0, 0, per, -cam.x * per - at.x, -cam.y * per - at.y);
-      tc.imageSmoothingEnabled = false;
+      tc.imageSmoothingEnabled = true;
       drawn!.overlay!(tc, fitted.k, rects.length > 1 ? at.area : undefined);
       t.shown = true;
     });

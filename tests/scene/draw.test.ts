@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { DETAIL } from '../../src/art/town2/raster';
 import { redrawn, type Frame, type Standing } from '../../src/scene/draw';
 import { mergeBoxes } from '../../src/scene/stage';
 
 // jsdom cannot paint, so images here are only their sizes: all the patch rules look at.
-const image = (w: number, h: number) => ({ width: w, height: h }) as HTMLCanvasElement;
+// A print holds `DETAIL` dots to an art pixel.
+const image = (w: number, h: number) =>
+  ({ width: w * DETAIL, height: h * DETAIL }) as HTMLCanvasElement;
 const standing = (x: number, y: number, w: number, h: number, base: number): Standing => ({
   image: image(w, h),
   x,

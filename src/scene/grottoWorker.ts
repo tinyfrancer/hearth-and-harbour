@@ -38,9 +38,10 @@ export interface GroundAnswer {
     readonly barred: Int16Array;
     readonly open: Int16Array;
   }[];
-  /** A dark room's layers (`DarkLayers`): each pixel's shade, and the ground lit and in a heart. */
+  /** A dark room's layers (`DarkLayers`): each cell's shade, each dot's, and the ground lit. */
   readonly dark: {
     readonly shade: Uint8Array;
+    readonly veil: Float32Array;
     readonly lit: Uint8ClampedArray;
   } | null;
 }
@@ -76,14 +77,16 @@ scope.onmessage = (event) => {
     barred: d.barred.d,
     open: d.open.d,
   }));
-  const layers = dark && { shade: dark.shade, lit: dark.lit };
+  const layers = dark && { shade: dark.shade, veil: dark.veil, lit: dark.lit };
   scope.postMessage(
     { id, w: cells.w, h: cells.h, cells: cells.d, data, doors: flat, dark: layers },
     [
       cells.d.buffer as ArrayBuffer,
       data.buffer as ArrayBuffer,
       ...flat.flatMap((d) => [d.barred.buffer as ArrayBuffer, d.open.buffer as ArrayBuffer]),
-      ...(layers ? [layers.shade.buffer as ArrayBuffer, layers.lit.buffer as ArrayBuffer] : []),
+      ...(layers
+        ? [layers.shade, layers.veil, layers.lit].map((l) => l.buffer as ArrayBuffer)
+        : []),
     ],
   );
 };

@@ -17,6 +17,7 @@
  * The page starts one worker per request and lets it go after the last
  * word, which also lets go of the art lane's cell grids it composed.
  */
+import { DETAIL } from '../art/town2/raster';
 import { forgetTown2Grids } from '../art/town2/town';
 import {
   cacheVersion,
@@ -64,7 +65,7 @@ function composed(paint: TownPaint<Raw>, pieces: readonly ImageBitmap[]): Offscr
     0,
     0,
   );
-  for (const s of paint.standing) ctx.drawImage(pieces[s.piece]!, s.x, s.y);
+  for (const s of paint.standing) ctx.drawImage(pieces[s.piece]!, s.x * DETAIL, s.y * DETAIL);
   return still;
 }
 

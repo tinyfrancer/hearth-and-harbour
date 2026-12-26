@@ -9,7 +9,9 @@
  * own rooms.
  */
 import { at as cellAt, darker, mirror, type Picture2, type TGrid } from '../town2/cells';
-import { addGlow, type Glow, type RgbaImage } from '../raster';
+import { shedOn, type Glow, type RgbaImage } from '../raster';
+import { printByLevel } from '../print/night';
+import { DETAIL } from '../town2/raster';
 import { burrowNight } from './cave';
 import { burrowLevel2, lightGround2, type Light2 } from './light';
 import { roomGround2, roomKinds2, type Stood } from './room';
@@ -90,7 +92,7 @@ export const heroLight = (x: number, y: number): Light2 => ({
 export type SampleLight = 'lit' | 'rule';
 
 /**
- * A room's pixels: the ground lit by the burning lanterns' pools, each pixel
+ * A room printed at `DETAIL`: the ground lit by the burning lanterns' pools, each pixel
  * in its level's palette (`burrowLevel2` by `lights`, the hero's own light
  * among them if given), each figure in the level at its feet, then every
  * glow that shines: the lanterns' and the fungus's. `light: 'lit'` paints
@@ -124,36 +126,31 @@ export function burrowRoomRgba(
         if (c) g.d[(s.y + y) * g.w + s.x + x] = darker(c, d < 0.45 ? n : Math.max(1, n - 1));
       }
   }
-  const out = new Float64Array(g.w * g.h * 4);
-  const paint = (pic: Picture2, x0: number, y0: number, lv: (x: number, y: number) => number) => {
-    const { w, h, d } = pic.grid;
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const c = d[y * w + x]!;
-        const X = x0 + x;
-        const Y = y0 + y;
-        if (!c || X < 0 || Y < 0 || X >= g.w || Y >= g.h) continue;
-        const rgb = burrowNight(lv(X, Y)).rgb;
-        const o4 = (Y * g.w + X) * 4;
-        out[o4] = rgb[c * 3]!;
-        out[o4 + 1] = rgb[c * 3 + 1]!;
-        out[o4 + 2] = rgb[c * 3 + 2]!;
-        out[o4 + 3] = 255;
+  const out = printByLevel({ grid: g, glows: [] }, level, burrowNight, DETAIL);
+  const lay = (pic: Picture2, x0: number, y0: number, lv: number) => {
+    const p = printByLevel({ grid: pic.grid, glows: [] }, () => lv, burrowNight, DETAIL);
+    for (let y = 0; y < p.height; y++)
+      for (let x = 0; x < p.width; x++) {
+        const X = x0 * DETAIL + x;
+        const Y = y0 * DETAIL + y;
+        const from = (y * p.width + x) * 4;
+        const a = p.data[from + 3]! / 255;
+        if (!a || X < 0 || Y < 0 || X >= out.width || Y >= out.height) continue;
+        const to = (Y * out.width + X) * 4;
+        for (let c = 0; c < 3; c++)
+          out.data[to + c] = p.data[from + c]! * a + out.data[to + c]! * (1 - a);
       }
   };
-  paint({ grid: g, glows: [] }, 0, 0, level);
   const glows: Glow[] = [...ground.glows, ...fungusGlowsOf(rows), ...(o.extraGlows ?? [])];
   for (const s of [...stood].sort((a, b) => (a.sort ?? a.y) - (b.sort ?? b.y))) {
     const x0 = s.x - s.anchor.x;
     const y0 = s.y - s.anchor.y;
     const lv = level(s.x, s.y);
-    paint(s.picture, x0, y0, () => lv);
+    lay(s.picture, x0, y0, lv);
     for (const glow of s.picture.glows) glows.push({ ...glow, x: glow.x + x0, y: glow.y + y0 });
   }
-  for (const glow of glows) addGlow(out, g.w, g.h, glow);
-  const data = new Uint8ClampedArray(out.length);
-  for (let i = 0; i < out.length; i++) data[i] = out[i]!;
-  return { width: g.w, height: g.h, data };
+  shedOn(out, DETAIL, glows, burrowNight(0));
+  return out;
 }
 
 /** Every fungus glow on a room's faces, in room pixels. */

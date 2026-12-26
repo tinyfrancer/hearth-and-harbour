@@ -7,13 +7,13 @@
  *
  * Pictures are `Picture2`s (town2/cells.ts), so a figure can be stamped into
  * the C-scale town's own grid. For a scene, take the sprite (`characterSprite2`,
- * `townsfolkSprite2`): an offscreen canvas at one pixel per art pixel, drawn
+ * `townsfolkSprite2`): an offscreen canvas at `DETAIL` dots an art pixel, drawn
  * once per look, outfit and time of day and kept, to be drawn with `drawImage`
  * at the scene's scale and never rasterized in a frame.
  */
 import { BEARD_CHOICES, DEFAULT_LOOK, LOOK_CHOICES, type Look } from './character';
 import type { Cell, Picture2, TGrid } from './town2/cells';
-import { mirror } from './town2/cells';
+import { figurePicture, mirror } from './town2/cells';
 import { mirrorLit } from './figure2/relight';
 import { turnFigure } from './figure2/turn';
 import { pixelCanvas2, spriteCanvas } from './town2/raster';
@@ -246,7 +246,7 @@ export function characterPicture2(
     } catch {
       grid = figure2('standard_at_ease', ['short_hair', ...EVERYDAY]);
     }
-    pic = { grid: recolour(grid, lookSwap(safe)), glows: [] };
+    pic = figurePicture(recolour(grid, lookSwap(safe)));
     pictures.set(key, pic);
   }
   return pic;
@@ -254,8 +254,8 @@ export function characterPicture2(
 
 /** The character facing the other way (they face right as drawn). */
 export const facingLeft2 = (pic: Picture2): Picture2 => ({
+  ...pic,
   grid: mirror(pic.grid),
-  glows: pic.glows,
 });
 
 /**
@@ -278,14 +278,15 @@ export function characterCanvas2(
 export const c2Scale = (cssWidth: number, dpr: number): number =>
   town2Scale(Math.min(cssWidth, 480), dpr);
 
-/** The character on an offscreen canvas, one pixel per art pixel, made once per look, outfit and time of day. */
+/** The character on an offscreen canvas, `DETAIL` dots an art pixel, made once per look, outfit and time of day. */
 export function characterSprite2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
   time: TimeOfDay = 'day',
+  detail?: number,
 ): HTMLCanvasElement {
   const key = `hero ${keyOf(look, wornItemIds, [])}`;
-  return spriteCanvas(key, characterPicture2(look, wornItemIds), paletteFor(time));
+  return spriteCanvas(key, characterPicture2(look, wornItemIds), paletteFor(time), detail);
 }
 
 /** The townsfolk at the C scale, by the ids the town uses today, and the villagers. */
@@ -294,14 +295,14 @@ export const TOWNSFOLK2_IDS: readonly string[] = FOLK2.map((f) => f.id);
 /** A townsperson's picture, 56 x 72, anchored like the hero; null for an id with none. */
 export function townsfolkPicture2(id: string): Picture2 | null {
   const grid = folkGrid(id);
-  return grid ? { grid, glows: [] } : null;
+  return grid && figurePicture(grid);
 }
 
 /** What a townsperson is called, for a label. */
 export const townsfolkName2 = (id: string): string | null =>
   FOLK2.find((f) => f.id === id)?.name ?? null;
 
-/** A townsperson on an offscreen canvas, one pixel per art pixel, made once per time of day; null for an unknown id. */
+/** A townsperson on an offscreen canvas, `DETAIL` dots an art pixel, made once per time of day; null for an unknown id. */
 export function townsfolkSprite2(id: string, time: TimeOfDay = 'day'): HTMLCanvasElement | null {
   const pic = townsfolkPicture2(id);
   return pic ? spriteCanvas(`folk ${id}`, pic, paletteFor(time)) : null;
@@ -352,7 +353,7 @@ function posedPicture(
   if (!m) return null;
   let grid = recolour(posedFigure(m.boned, m.rig, pose), m.swap);
   if (flip) grid = mirror(grid);
-  pic = { grid, glows: [] };
+  pic = figurePicture(grid);
   posedPics.set(key, pic);
   return pic;
 }
@@ -436,7 +437,7 @@ function sidePicture(
   }
   if (!dress) return null;
   const { grid } = sideWalkGrid(dress, f, WALK2_STRIDE, facing === 'left');
-  const pic = { grid: recolour(grid, lookSwap(safe)), glows: [] };
+  const pic = figurePicture(recolour(grid, lookSwap(safe)));
   posedPics.set(key, pic);
   return pic;
 }
@@ -508,7 +509,7 @@ export function characterThreeQuarterPicture2(
   try {
     const t = characterFrameTagged2(look, wornItemIds, 'idle', f, extra);
     const grid = outlineIn(turnFigure(t.grid));
-    pic = { grid: recolour(facing === 'left' ? mirrorLit(grid) : grid, lookSwap(safe)), glows: [] };
+    pic = figurePicture(recolour(facing === 'left' ? mirrorLit(grid) : grid, lookSwap(safe)));
   } catch {
     pic = characterIdlePicture2(look, wornItemIds, f, extra);
   }
@@ -516,7 +517,7 @@ export function characterThreeQuarterPicture2(
   return pic;
 }
 
-/** The turned standing hero on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** The turned standing hero on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterThreeQuarter2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -534,7 +535,7 @@ export function characterThreeQuarter2(
 }
 
 /**
- * A walk frame on an offscreen canvas at one pixel per art pixel, made the
+ * A walk frame on an offscreen canvas at `DETAIL` dots an art pixel, made the
  * first time it is asked for (per look, outfit, time of day, facing and
  * frame) and kept, like `characterSprite2`; `forgetSprites()` frees them.
  */
@@ -561,13 +562,15 @@ export function characterIdle2(
   wornItemIds: readonly string[],
   time: TimeOfDay,
   frame: number,
+  detail?: number,
 ): HTMLCanvasElement {
   const f = Math.abs(Math.floor(frame)) % IDLE2_FRAMES;
-  if (f === 0) return characterSprite2(look, wornItemIds, time);
+  if (f === 0) return characterSprite2(look, wornItemIds, time, detail);
   return spriteCanvas(
     `hero idle ${f} ${keyOf(look, wornItemIds, [])}`,
     characterIdlePicture2(look, wornItemIds, f),
     paletteFor(time),
+    detail,
   );
 }
 
@@ -587,10 +590,7 @@ export function townsfolkWalkPicture2(id: string, facing: Facing2, frame: number
     if (!dress) return null;
     // Townsfolk carry no weapon, so walking left is the right walk mirrored, re-lit from the left.
     const { grid } = sideWalkGrid(dress, f, TOWNSFOLK2_STRIDE, false);
-    const pic = {
-      grid: recolour(facing === 'left' ? mirrorLit(grid) : grid, folkSwap(id)),
-      glows: [],
-    };
+    const pic = figurePicture(recolour(facing === 'left' ? mirrorLit(grid) : grid, folkSwap(id)));
     posedPics.set(key, pic);
     return pic;
   }
@@ -691,10 +691,7 @@ export function characterStrikePicture2(
     grid = null;
   }
   const pic: Picture2 = grid
-    ? {
-        grid: smeared(recolour(grid, lookSwap(safe)), safe, wornItemIds, extra, facing, f),
-        glows: [],
-      }
+    ? figurePicture(smeared(recolour(grid, lookSwap(safe)), safe, wornItemIds, extra, facing, f))
     : characterWalkPicture2(look, wornItemIds, facing, 0, extra);
   posedPics.set(key, pic);
   return pic;
@@ -839,7 +836,7 @@ export function characterStrikeTagged2(
   return dress && sideWalkGrid(dress, f, WALK2_STRIDE, facing === 'left', sideStrikePose(dress, f));
 }
 
-/** The blow on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** The blow on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterStrike2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -974,7 +971,7 @@ export function characterActivityPicture2(
     const dress = sideDress(gear)!;
     const pose = activityPose(dress, activity, f)!;
     const { grid, fist } = sideWalkGrid(dress, f, WALK2_STRIDE, false, pose);
-    pic = { grid: activityFinish(activity, f, recolour(grid, lookSwap(safe)), fist), glows: [] };
+    pic = figurePicture(activityFinish(activity, f, recolour(grid, lookSwap(safe)), fist));
   } catch {
     pic = characterPicture2(look, wornItemIds, extra);
   }
@@ -982,7 +979,7 @@ export function characterActivityPicture2(
   return pic;
 }
 
-/** An activity frame on an offscreen canvas at one pixel per art pixel, kept like `characterWalk2`. */
+/** An activity frame on an offscreen canvas at `DETAIL` dots an art pixel, kept like `characterWalk2`. */
 export function characterActivity2(
   look: Partial<Look>,
   wornItemIds: readonly string[],
@@ -990,6 +987,7 @@ export function characterActivity2(
   activity: string,
   frame: number,
   extra: readonly string[] = [],
+  detail?: number,
 ): HTMLCanvasElement {
   const n = Math.max(1, activityFrames2(activity));
   const f = (((Math.floor(frame) % n) + n) % n) | 0;
@@ -997,6 +995,7 @@ export function characterActivity2(
     `hero work ${activity} ${f} ${keyOf(look, wornItemIds, extra)}`,
     characterActivityPicture2(look, wornItemIds, activity, f, extra),
     paletteFor(time),
+    detail,
   );
 }
 
@@ -1018,5 +1017,5 @@ export interface ActivityProp2 {
 /** The prop for an activity, or null (combat's have none). Kept once made. */
 export function activityProp2(activity: string): ActivityProp2 | null {
   const p = activityPropOf(activity);
-  return p && { picture: { grid: p.grid, glows: p.glows }, foot: p.foot, at: p.at, front: p.front };
+  return p && { picture: figurePicture(p.grid, p.glows), foot: p.foot, at: p.at, front: p.front };
 }

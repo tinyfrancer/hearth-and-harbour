@@ -2,7 +2,6 @@
    Colours come from the menu's custom properties or the art palette, never from here. */
 .icon {
   flex: none;
-  image-rendering: pixelated;
 }
 
 /* A tab's icon (B10b): lit in the open tab, muted in the others. */
@@ -25,7 +24,6 @@
   display: block;
   flex: none;
   max-width: none;
-  image-rendering: pixelated;
 }
 
 .gallery {

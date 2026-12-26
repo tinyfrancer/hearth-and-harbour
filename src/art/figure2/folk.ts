@@ -29,10 +29,26 @@ import {
   type Part2,
   type Pins,
 } from './engine';
+import { boots, legsFrom } from './legs';
 import { HERO_RIG, type Boned, type Rig2 } from './walk';
 
 const rows = (a: number, b: number, x0: number, x1: number): Extent[] =>
   Array.from({ length: b - a + 1 }, (_, i): Extent => [a + i, x0, x1]);
+
+/**
+ * A silhouette from a few of its rows: the edges run straight from one to the
+ * next, so a waist draws in and a skirt swings out without a step.
+ */
+const shape = (...keys: readonly Extent[]): Extent[] =>
+  keys.flatMap(([y, a, b], i) => {
+    const next = keys[i + 1];
+    if (!next) return [[y, a, b] as const];
+    const [y1, a1, b1] = next;
+    return Array.from({ length: y1 - y }, (_, j): Extent => {
+      const t = j / (y1 - y);
+      return [y + j, Math.round(a + (a1 - a) * t), Math.round(b + (b1 - b) * t)];
+    });
+  });
 
 /** A part placed at (x, y), in a material, with pins. */
 const at = (
@@ -109,9 +125,9 @@ const SMITH: Folk = {
       '.ssoossssttuuv.',
       '.sssssssstttuv.',
       '.ss233sss332uv.',
-      '.ssssssssttuuv.',
-      'stsKIKsstKIKuvu',
-      'tusWIWsstWIWuvv',
+      '.sssKKsssKKuuv.',
+      'stssWKsstWKtuvu',
+      'tussKKsstKKtuvv',
       'st2sssssttt3uvu',
       '.22ssssttuu34..',
       '.2312333233443.',
@@ -134,7 +150,7 @@ const SMITH: Folk = {
       { steps: [2, 2, 3, 4] },
     ),
     // The shirt's body, broad, and its sleeves rolled above the elbow.
-    cloth(2, 'cloth', [...rows(24, 26, 19, 37), ...rows(27, 36, 20, 36), ...rows(37, 44, 21, 35)], {
+    cloth(2, 'cloth', shape([24, 18, 38], [27, 19, 37], [35, 22, 34], [44, 21, 35]), {
       turn: 0.66,
     }),
     cloth(3, 'cloth', [[24, 17, 20], ...rows(25, 31, 15, 20), [32, 15, 20]], {
@@ -197,8 +213,7 @@ const SMITH: Folk = {
         ...rows(27, 34, 24, 32),
         [35, 22, 34],
         [36, 22, 34],
-        ...rows(37, 46, 21, 35),
-        ...rows(47, 55, 20, 36),
+        ...shape([37, 22, 34], [46, 20, 36], [55, 18, 38]),
       ],
       {
         // Stiff leather does not fold: it creases across where the knee
@@ -234,27 +249,8 @@ const SMITH: Folk = {
       },
     ),
     // Trousers below the apron, and boots set square.
-    cloth(0, 'umber', [...rows(54, 60, 21, 27), ...rows(54, 60, 29, 35)], { turn: 0.6 }),
-    runs(
-      1,
-      [
-        [61, [21, '0122334'], [29, '0122334']],
-        ...[62, 63, 64].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [21, '1222334'],
-          [29, '1222334'],
-        ]),
-        ...[65, 66].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [20, '12222334'],
-          [29, '12222334'],
-        ]),
-        [67, [20, '11223344'], [29, '11223344']],
-        [68, [20, '44444455'], [29, '44444455']],
-        [69, [20, '55555555'], [29, '55555555']],
-      ],
-      { mat: 'leather' },
-    ),
+    cloth(0, 'umber', legsFrom(52), { turn: 0.6 }),
+    boots('leather', { depth: 1 }),
   ],
 };
 
@@ -288,12 +284,12 @@ const ALEWIFE: Folk = {
       '.1121212233345.',
       '.12sssssssttu4.',
       '.2sbbBsssBbbu4.',
-      '.2sssssssttuu4.',
-      'stsKIKsstKIKuvu',
-      'tusWIWsstWIWuvv',
-      'stssssssttttuvu',
-      '..ssssstuttuu..',
-      '..tsssuvuttuv..',
+      '.2ssssssssttu4.',
+      'stssKsssstKtuvu',
+      'tusKsKsstKtKuvv',
+      'stussssssttuuvu',
+      '..svWWWWvttuu..',
+      '..tsvvvvtttuv..',
       '...tssssttuv...',
       '....utttuvv....',
       '.....vwwww.....',
@@ -309,41 +305,34 @@ const ALEWIFE: Folk = {
         [22, 23, 25],
         [22, 31, 33],
         [23, 21, 35],
-        ...rows(24, 26, 19, 37),
-        ...rows(27, 34, 20, 36),
-        ...rows(35, 37, 20, 36),
+        ...shape([24, 19, 37], [28, 20, 36], [34, 21, 35], [37, 20, 36]),
       ],
       {
         turn: 0.66,
       },
     ),
-    cloth(
-      1,
-      'madder',
-      [...rows(38, 44, 18, 38), ...rows(45, 52, 17, 39), ...rows(53, 64, 16, 40), [65, 16, 40]],
-      {
-        // A stout woman's full skirt, gathered: the near side falls straight
-        // from the hip in one long fold, the far side swings out in a fold
-        // that starts at the knee, and a short one breaks the hem.
-        turn: 0.68,
-        folds: [
-          [
-            [41, 20],
-            [52, 19],
-            [64, 18],
-          ],
-          [
-            [52, 37],
-            [64, 39],
-          ],
-          [
-            [59, 21],
-            [64, 22],
-          ],
+    cloth(1, 'madder', shape([38, 19, 37], [42, 17, 39], [52, 15, 41], [65, 13, 43]), {
+      // A stout woman's full skirt, gathered: the near side falls straight
+      // from the hip in one long fold, the far side swings out in a fold
+      // that starts at the knee, and a short one breaks the hem.
+      turn: 0.68,
+      folds: [
+        [
+          [41, 20],
+          [52, 18],
+          [64, 16],
         ],
-        hems: [65],
-      },
-    ),
+        [
+          [52, 38],
+          [64, 41],
+        ],
+        [
+          [59, 21],
+          [64, 22],
+        ],
+      ],
+      hems: [65],
+    }),
     // Sleeves: the near arm bent to the tankard, the far fist on the hip.
     cloth(3, 'madder', [[24, 16, 20], ...rows(25, 30, 15, 20), [31, 15, 20]], {
       turn: 0.5,
@@ -383,8 +372,7 @@ const ALEWIFE: Folk = {
         ...rows(25, 34, 24, 32),
         [35, 21, 35],
         [36, 21, 35],
-        ...rows(37, 46, 22, 34),
-        ...rows(47, 58, 21, 35),
+        ...shape([37, 22, 34], [46, 20, 36], [58, 18, 38]),
       ],
       {
         steps: [2, 2, 3, 4],
@@ -497,12 +485,12 @@ const TRADER: Folk = {
         '.mnnnnnnnpppqq.',
         '.qqqqqqqqqqqqr.',
         '.2sbbBsssBbbu3.',
-        '.2ssssssssttu3.',
-        'stsKIKsstKIKuvu',
-        'tusWIWsstWIWuvv',
+        '.2ssKKsssKKtu3.',
+        'stssWKsstWKtuvu',
+        'tussKKsstKKtuvv',
         'stssssssttttuvu',
-        '..ssssstuttuu..',
-        '..tsssuvuttuv..',
+        '..sussssutuuu..',
+        '..tssvvvtuuv...',
         '.2.tssssttuv.3.',
         '.12.utttuvv.34.',
         '..2..vwwww..3..',
@@ -518,7 +506,12 @@ const TRADER: Folk = {
     cloth(
       2,
       'violet',
-      [[22, 23, 25], [22, 31, 33], [23, 21, 35], ...rows(24, 26, 20, 36), ...rows(27, 37, 21, 35)],
+      [
+        [22, 23, 25],
+        [22, 31, 33],
+        [23, 21, 35],
+        ...shape([24, 20, 36], [28, 21, 35], [35, 23, 33], [37, 23, 33]),
+      ],
       {
         turn: 0.66,
         fix: [
@@ -557,44 +550,34 @@ const TRADER: Folk = {
       { pins: { c: ['ochre', 1] } },
     ),
     // The skirt, full, to the ankles.
-    cloth(
-      1,
-      'violet',
-      [
-        ...rows(38, 44, 19, 37),
-        ...rows(45, 52, 18, 38),
-        ...rows(53, 60, 17, 39),
-        ...rows(61, 66, 16, 40),
-      ],
-      {
-        // Full, and pushed out by the basket on her far hip: folds fan from
-        // under the basket down that side; the near side, with her weight on
-        // it, falls in one long straight fold; a short fold breaks the hem in
-        // front where the skirt brushes her shins.
-        turn: 0.68,
-        folds: [
-          [
-            [40, 22],
-            [53, 21],
-            [66, 19],
-          ],
-          [
-            [44, 33],
-            [55, 35],
-            [66, 37],
-          ],
-          [
-            [46, 31],
-            [58, 32],
-          ],
-          [
-            [59, 27],
-            [66, 27],
-          ],
+    cloth(1, 'violet', shape([38, 22, 34], [42, 19, 37], [52, 17, 39], [66, 14, 42]), {
+      // Full, and pushed out by the basket on her far hip: folds fan from
+      // under the basket down that side; the near side, with her weight on
+      // it, falls in one long straight fold; a short fold breaks the hem in
+      // front where the skirt brushes her shins.
+      turn: 0.68,
+      folds: [
+        [
+          [40, 23],
+          [53, 20],
+          [66, 17],
         ],
-        hems: [66],
-      },
-    ),
+        [
+          [44, 33],
+          [55, 35],
+          [66, 39],
+        ],
+        [
+          [46, 31],
+          [58, 32],
+        ],
+        [
+          [59, 27],
+          [66, 27],
+        ],
+      ],
+      hems: [66],
+    }),
     // The near arm: sleeve pushed to the elbow, the forearm held out from her
     // side, an apple on her open palm for whoever is passing, out against the
     // street rather than on her dress, so it reads at the size it is seen.
@@ -718,9 +701,9 @@ const PIRATE: Folk = {
         '...............',
         '...............',
         '.ssssxsssBbbuv.',
-        '.sssxssssttuuv.',
-        'stxxXXsstKIKuvu',
-        'xxxXXXsstWIWuvv',
+        '.sssxssssKKuuv.',
+        'stxxXXsstWKtuvu',
+        'xxxXXXsstKKtuvv',
         'st2xXssstttuuvu',
         '.22ssssttuu34..',
         '.2312333233443.',
@@ -751,9 +734,7 @@ const PIRATE: Folk = {
         [22, 22, 25],
         [22, 31, 34],
         ...rows(23, 25, 19, 37),
-        ...rows(26, 37, 20, 36),
-        ...rows(38, 46, 19, 37),
-        ...rows(47, 54, 18, 38),
+        ...shape([26, 20, 36], [37, 21, 35], [42, 19, 37], [54, 14, 42]),
       ],
       {
         // A heavy coat's skirts under the belt: the near skirt parts over the
@@ -850,7 +831,9 @@ const PIRATE: Folk = {
       bone: 'far',
     },
     // Trousers; the near leg is tied off at the knee over a wooden peg, the far one in a boot.
-    cloth(0, 'indigo', [...rows(48, 56, 21, 27), ...rows(48, 58, 29, 35)], { turn: 0.6 }),
+    cloth(0, 'indigo', [...rows(48, 56, 21, 27), ...legsFrom(48).filter(([, x]) => x > 28)], {
+      turn: 0.6,
+    }),
     at(21, 56, 0.5, ['kkKKkkK'], undefined, { k: ['leather', 3], K: ['leather', 5] }),
     // The peg: a dark turned cup strapped over the stump, a neck, a bead, a
     // shaft two pixels wide tapering to an iron ferrule. Narrow, dark and
@@ -877,19 +860,7 @@ const PIRATE: Folk = {
       'wood',
       { i: ['iron', 1], I: ['iron', 3], X: ['iron', 5] },
     ),
-    runs(
-      1,
-      [
-        [59, [29, '0122334']],
-        ...[60, 61, 62, 63, 64].map((y): [number, [number, string]] => [y, [29, '1222334']]),
-        [65, [29, '12222334']],
-        [66, [29, '12222334']],
-        [67, [29, '11223344']],
-        [68, [29, '44444455']],
-        [69, [29, '55555555']],
-      ],
-      { mat: 'felt' },
-    ),
+    boots('felt', { depth: 1, cuff: 57, near: false }),
   ],
 };
 
@@ -914,12 +885,12 @@ const MARKET: Folk = {
       '.1101121223344.',
       '.12ssssssstt34.',
       '.2sbbBsssBbbu4.',
-      '.2ssssssssttu4.',
-      'stsKIKsstKIKuvu',
-      'tusWIWsstWIWuvv',
+      '.2ssKKsssKKtu4.',
+      'stssWKsstWKtuvu',
+      'tussKKsstKKtuvv',
       'stssssssttttuvu',
-      '..ssssstuttuu..',
-      '..tsssuvuttuv..',
+      '..sussssutuuu..',
+      '..tssuvuttuv...',
       '...tssssttuv...',
       '....utttuvv....',
       '.....vwwww.....',
@@ -957,12 +928,14 @@ const MARKET: Folk = {
       1,
       'indigo',
       [
-        ...rows(27, 34, 22, 34),
-        [35, 22, 34],
-        [36, 22, 34],
-        ...rows(37, 44, 21, 35),
-        ...rows(45, 54, 20, 36),
-        ...rows(55, 66, 19, 37),
+        ...shape(
+          [27, 22, 34],
+          [34, 24, 32],
+          [36, 24, 32],
+          [38, 23, 33],
+          [44, 20, 36],
+          [66, 16, 40],
+        ),
       ],
       {
         // A slim dress on a slim woman, her arm raised: it hangs nearly
@@ -972,12 +945,12 @@ const MARKET: Folk = {
         folds: [
           [
             [38, 32],
-            [52, 33],
-            [66, 35],
+            [52, 34],
+            [66, 37],
           ],
           [
             [51, 24],
-            [66, 23],
+            [66, 22],
           ],
         ],
         hems: [66],
@@ -986,8 +959,8 @@ const MARKET: Folk = {
     runs(
       2,
       [
-        [35, [22, '1222222223334']],
-        [36, [22, '3333333334445']],
+        [35, [23, '12222223334']],
+        [36, [23, '33333334445']],
       ],
       { mat: 'leather' },
     ),
@@ -1127,9 +1100,9 @@ const DOCKER: Folk = {
         'mmnnnnnnnnpppqq',
         'qqqqqqqqqqqqqqr',
         '.ssbbBsssBbbuv.',
-        '.ssssssssttuuv.',
-        'stsKIKsstKIKuvu',
-        'tusWIWsstWIWuvv',
+        '.sssKKsssKKuuv.',
+        'stssWKsstWKtuvu',
+        'tussKKsstKKtuvv',
         'stssssssttttuvu',
         '.2ssssstuttu3..',
         '.23ss333444t34.',
@@ -1152,7 +1125,7 @@ const DOCKER: Folk = {
       2,
       'mossdye',
       [
-        ...rows(27, 37, 20, 36),
+        ...shape([27, 19, 37], [30, 20, 36], [37, 22, 34]),
         [24, 21, 25],
         [25, 20, 26],
         [26, 20, 27],
@@ -1188,8 +1161,8 @@ const DOCKER: Folk = {
     runs(
       3,
       [
-        [38, [20, '22222222333334445']],
-        [39, [20, '33333333444445555']],
+        [38, [21, '122222233334445']],
+        [39, [21, '333333344444555']],
       ],
       { mat: 'leather' },
     ),
@@ -1295,49 +1268,20 @@ const DOCKER: Folk = {
       [18, [44, 'stuv']],
     ]),
     // Trousers and boots.
-    cloth(
-      0,
-      'umber',
-      [
-        ...rows(40, 50, 21, 28),
-        ...rows(51, 60, 21, 27),
-        ...rows(40, 50, 29, 35),
-        ...rows(51, 60, 29, 35),
-      ],
-      {
-        turn: 0.6,
-        folds: [
-          [
-            [48, 24],
-            [52, 25],
-          ],
-          [
-            [49, 32],
-            [53, 31],
-          ],
+    cloth(0, 'umber', legsFrom(40), {
+      turn: 0.6,
+      folds: [
+        [
+          [48, 24],
+          [52, 25],
         ],
-      },
-    ),
-    runs(
-      1,
-      [
-        [61, [21, '0122334'], [29, '0122334']],
-        ...[62, 63, 64].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [21, '1222334'],
-          [29, '1222334'],
-        ]),
-        ...[65, 66].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [20, '12222334'],
-          [29, '12222334'],
-        ]),
-        [67, [20, '11223344'], [29, '11223344']],
-        [68, [20, '44444455'], [29, '44444455']],
-        [69, [20, '55555555'], [29, '55555555']],
+        [
+          [49, 32],
+          [53, 31],
+        ],
       ],
-      { mat: 'leather' },
-    ),
+    }),
+    boots('leather', { depth: 1 }),
   ],
 };
 
@@ -1364,8 +1308,8 @@ const ELDER: Folk = {
         '.sssssssstttuv.',
         '.2sbbBsssBbbu4.',
         '.2ssssssssttu4.',
-        '23sKIKsstKIKu45',
-        '23sWIWsstWIWu45',
+        '23ssWKsstWKtu45',
+        '23ssKKsstKKtu45',
         '.2sssssstttuu4.',
         '.22ssssttuu34..',
         '.2211222233443.',
@@ -1391,8 +1335,7 @@ const ELDER: Folk = {
         [25, 21, 35],
         ...rows(26, 28, 19, 37),
         ...rows(29, 40, 20, 36),
-        ...rows(41, 48, 19, 37),
-        ...rows(49, 56, 18, 38),
+        ...shape([41, 19, 37], [56, 15, 41]),
       ],
       {
         // An old coat worn soft: bagged at the elbow and dragged down on the
@@ -1448,22 +1391,8 @@ const ELDER: Folk = {
       { mat: 'wood' },
     ),
     // Trousers and boots.
-    cloth(0, 'cloth', [...rows(50, 60, 21, 27), ...rows(50, 60, 29, 35)], { turn: 0.6 }),
-    runs(
-      1,
-      [
-        [61, [21, '0122334'], [29, '0122334']],
-        ...[62, 63, 64, 65, 66].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [21, '1222334'],
-          [29, '1222334'],
-        ]),
-        [67, [20, '11223344'], [29, '11223344']],
-        [68, [20, '44444455'], [29, '44444455']],
-        [69, [20, '55555555'], [29, '55555555']],
-      ],
-      { mat: 'leather' },
-    ),
+    cloth(0, 'cloth', legsFrom(50), { turn: 0.6 }),
+    boots('leather', { depth: 1 }),
   ],
 };
 
@@ -1501,9 +1430,9 @@ const FERRYMAN: Folk = {
         '.ssoossssttuuv.',
         '.sssssssstttuv.',
         '.ssbbBsssBbbuv.',
-        '.ssssssssttuuv.',
-        'stsKIKsstKIKuvu',
-        'tusWIWsstWIWuvv',
+        '.ssssssssKKtuv.',
+        'stsssssssWKtuvu',
+        'tusKKKssstKKtvv',
         'stssssssttttuvu',
         '.2ssssstuttu3..',
         '.2311222233443.',
@@ -1552,10 +1481,7 @@ const FERRYMAN: Folk = {
         [22, 21, 25],
         [22, 31, 35],
         [23, 20, 36],
-        ...rows(24, 26, 19, 37),
-        ...rows(27, 40, 19, 37),
-        ...rows(41, 48, 18, 38),
-        ...rows(49, 54, 17, 39),
+        ...shape([24, 18, 38], [34, 20, 36], [40, 19, 37], [54, 14, 42]),
       ],
       {
         turn: 0.66,
@@ -1594,63 +1520,53 @@ const FERRYMAN: Folk = {
       turn: 0.5,
       hems: [33],
     }),
-    // The oar upright beside him: its loom and handle above his fist, the blade on the ground.
-    runs(
-      8,
-      [
-        [1, [12, '23']],
-        [2, [12, '12']],
-        ...Array.from({ length: 45 }, (_, i): [number, [number, string]] => [3 + i, [12, '13']]),
-      ],
-      { mat: 'pinewood' },
-    ),
+    // The oar upright beside him: its loom and handle above his fist, the blade on the ground,
+    // and all of it goes with that hand.
+    {
+      ...runs(
+        8,
+        [
+          [1, [12, '23']],
+          [2, [12, '12']],
+          ...Array.from({ length: 45 }, (_, i): [number, [number, string]] => [3 + i, [12, '13']]),
+        ],
+        { mat: 'pinewood' },
+      ),
+      bone: 'near',
+    },
     // The fist round the loom, in front of it.
     at(10, 33, 9, ['.sst.', 'osstv', 'tuuuw', 'sstuv', '.uvw.'], undefined, undefined, false),
     // The blade: broad, worn, its tip painted red.
-    runs(
-      8,
-      [
-        [48, [11, '1233']],
-        [49, [11, '1233']],
-        [50, [10, '012334']],
-        ...Array.from({ length: 12 }, (_, i): [number, [number, string]] => [
-          51 + i,
-          [10, '112334'],
-        ]),
-        [63, [10, 'cccccd']],
-        [64, [10, 'cccccd']],
-        [65, [10, 'ccccdd']],
-        [66, [10, '112334']],
-        [67, [10, '112334']],
-        [68, [10, '122344']],
-        [69, [11, '3444']],
-      ],
-      { mat: 'pinewood', pins: { c: ['crimson', 2], d: ['crimson', 4] } },
-    ),
+    {
+      ...runs(
+        8,
+        [
+          [48, [11, '1233']],
+          [49, [11, '1233']],
+          [50, [10, '012334']],
+          ...Array.from({ length: 12 }, (_, i): [number, [number, string]] => [
+            51 + i,
+            [10, '112334'],
+          ]),
+          [63, [10, 'cccccd']],
+          [64, [10, 'cccccd']],
+          [65, [10, 'ccccdd']],
+          [66, [10, '112334']],
+          [67, [10, '122344']],
+          [68, [11, '3444']],
+        ],
+        { mat: 'pinewood', pins: { c: ['crimson', 2], d: ['crimson', 4] } },
+      ),
+      bone: 'near',
+    },
     // Trousers under the coat, and tall black sea boots.
-    cloth(0, 'indigo', [...rows(53, 56, 21, 27), ...rows(53, 56, 29, 35)], { turn: 0.6 }),
-    runs(
-      1,
-      [
-        [55, [20, '01112234'], [29, '01112234']],
-        ...[56, 57, 58, 59, 60, 61, 62, 63, 64].map(
-          (y): [number, [number, string], [number, string]] => [
-            y,
-            [21, '1222334'],
-            [29, '1222334'],
-          ],
-        ),
-        ...[65, 66].map((y): [number, [number, string], [number, string]] => [
-          y,
-          [20, '12222334'],
-          [29, '12222334'],
-        ]),
-        [67, [20, '11223344'], [29, '11223344']],
-        [68, [20, '44444455'], [29, '44444455']],
-        [69, [20, '55555555'], [29, '55555555']],
-      ],
-      { mat: 'tar' },
+    cloth(
+      0,
+      'indigo',
+      legsFrom(50).filter(([y]) => y <= 56),
+      { turn: 0.6 },
     ),
+    boots('tar', { depth: 1, cuff: 55 }),
   ],
 };
 
