@@ -772,9 +772,9 @@ describe('the Burrow’s own art, as lane B draws it', () => {
     expect(a.phase).toBe(2);
   });
 
-  it('centres the king’s bar and taps on his body (lane B’s `mid`, −9 behind his feet)', () => {
-    expect(bodyMid('badger_king', 'right')).toBe(-9);
-    expect(bodyMid('badger_king', 'left')).toBe(9);
+  it('centres the king’s bar and taps on his body (lane B’s `mid`, −10 behind his feet)', () => {
+    expect(bodyMid('badger_king', 'right')).toBe(-10);
+    expect(bodyMid('badger_king', 'left')).toBe(10);
     expect(foeKind('badger_king').box).toEqual(foeSize2('badger_king')!.box);
   });
 });
