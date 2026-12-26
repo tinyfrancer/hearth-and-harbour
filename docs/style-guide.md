@@ -1,8 +1,8 @@
 # Art Style Guide: Hearth & Harbour
 
-Status: the whole game is printed in **Ink and ember** (next section; proposed December 2026 at
-Cody's ask for "a complete graphic overhaul … based on how you feel it should look based on the
-gameplay", waiting on Cody's yes). The rules for how each thing is _drawn_ (sizes, poses, faces,
+Status: the whole game is printed in **Ink and ember** (next section; December 2026, from Cody's ask
+for "a complete graphic overhaul … based on how you feel it should look based on the gameplay",
+released on Cody's yes). The rules for how each thing is _drawn_ (sizes, poses, faces,
 shapes, what covers what) are the sections after it and still hold. Where they speak of colours,
 ramps, dither, outlines, scaling, glows, fonts or menu panels, Ink and ember has replaced them.
 The first reference picture was the town mock-up, `docs/art-reference/town-mockup.html`.
