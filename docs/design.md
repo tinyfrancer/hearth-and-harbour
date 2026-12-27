@@ -123,7 +123,7 @@ The look is **Ink and ember**: a harbour almanac, printed by hand and read by fi
 
 ## 12. Lore **[Cody: fresh, lighter world; Claude writes it]**
 
-A new setting built around Gullwick and its coast. Present but never in the way: item descriptions, tavern talk, short quests, things found in dungeons. Written to be discovered by playing, so it is not spelled out here.
+A new setting built around Gullwick and its coast. Present but never in the way: item descriptions, tavern talk, short quests, things found in dungeons. Written to be discovered by playing, so it is not spelled out here. It is one coast with Candle Coast: Nightfall (that repository's `docs/lore/`), and the lighter half of it: what comes from up the shore arrives as a line of talk (`townsfolk.ts`), a thing in the boat (`src/data/boat.ts`) or a light (`rockLight.ts`), and never as an explanation.
 
 ## 13. Architecture **[Claude]**
 

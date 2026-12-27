@@ -397,6 +397,8 @@ export interface StageOptions {
   readonly play: Play;
   /** Told after every change, so a rebuilt stage can carry on from there. */
   readonly keep: (play: Play) => void;
+  /** Whether the player has ever found an item, for whoever has something to say about it. */
+  readonly has?: (item: string) => boolean;
   /** Day and dusk, with the sun-and-moon button to flip them. Without it, `time` and no button. */
   readonly light?: Light;
   /** The time of day of a scene without a `light`: day unless said (a dungeon is dusk). */
@@ -624,6 +626,7 @@ export function stage(options: StageOptions): View {
         close: () => change(closePanel(play)),
       },
       visitsTo(play, play.open!),
+      options.has,
     );
     el.append(panel);
   };

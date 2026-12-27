@@ -4,7 +4,7 @@
 // they never change under one printing (`PRINTING`, src/ink/ink.ts, which this
 // number must match), and there are too many to ask after each time.
 // v4: the ink; a new name drops the old caches on activate.
-const PRINTING = 1;
+const PRINTING = 2;
 const GAME = 'hearth-and-harbour-v4';
 const PRINTS = `hearth-prints-${PRINTING}`;
 

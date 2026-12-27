@@ -13,6 +13,7 @@ import { lay, type Image, type Standing } from './draw';
 import { townMarker, townPointer, townRing, type PointerDirection } from './fromLaneB';
 import type { TimeOfDay } from './daylight';
 import type { Play } from './play';
+import { drawRockLight, ROCK_LIGHT_BOX, rockLight } from './rockLight';
 import type { StageExtra } from './stage';
 import type { Box, Scene } from './things';
 import { pieceBox, STAND_IN_PIECES } from './town2';
@@ -45,6 +46,8 @@ export interface TownExtraInput {
    * was moored; the lantern in its bow goes with it.
    */
   readonly away?: { readonly water: Image } | null;
+  /** What keeps the light on the rock is on show at home (`rockLight.ts`). */
+  readonly rock?: boolean;
 }
 
 /**
@@ -173,6 +176,8 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
         : { x: pointer.at.x - 16, y: pointer.at.y - 16, w: 32, h: 32 },
     );
   if (away) boxes.push(MOORING);
+  const lit = rockLight(input.now, input.time, input.rock ?? false);
+  if (lit > 0) boxes.push(ROCK_LIGHT_BOX);
   return {
     actors,
     boxes,
@@ -194,8 +199,9 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
           }
         : undefined,
     over:
-      drawn.length || pointer
+      drawn.length || pointer || lit > 0
         ? (ctx) => {
+            drawRockLight(ctx, lit, input.now);
             for (const d of drawn) lay(ctx, d.image, d.x, d.y);
             if (pointer && pointed && pointerAt) lay(ctx, pointed.canvas, pointerAt.x, pointerAt.y);
             else if (pointer)

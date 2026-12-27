@@ -603,6 +603,12 @@ export interface TrophyDef {
   more?: readonly { trips: number; name: string; description: string }[];
 }
 
+/** Something left in the bottom of the boat, found once so many trips have come home (src/core/boat.ts). */
+export interface BoatFind {
+  readonly item: string;
+  readonly trips: number;
+}
+
 export interface Content {
   skills: Readonly<Record<string, SkillDef>>;
   items: Readonly<Record<string, ItemDef>>;
@@ -621,6 +627,8 @@ export interface Content {
   modifiers?: Readonly<Record<string, ModifierDef>>;
   /** What can be packed for a trip, by item id, in the order it is offered. */
   packs?: Readonly<Record<string, PackDef>>;
+  /** What turns up in the bottom of the boat, in order. */
+  boat?: readonly BoatFind[];
   /** Things to have done, in the order the page lists them. */
   achievements?: Readonly<Record<string, AchievementDef>>;
   /** What can be built in the house, in the order it lists them. */

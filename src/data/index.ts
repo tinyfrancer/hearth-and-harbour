@@ -1,6 +1,7 @@
 import type { Content } from '../core/content';
 import { ACHIEVEMENTS } from './achievements';
 import { ACTIONS } from './actions';
+import { BOAT } from './boat';
 import { DUNGEON_MODIFIERS, DUNGEONS } from './dungeons';
 import { HOUSE, TROPHIES } from './house';
 import { ITEMS } from './items';
@@ -22,6 +23,7 @@ export const CONTENT: Content = {
   dungeons: DUNGEONS,
   modifiers: DUNGEON_MODIFIERS,
   packs: PACKS,
+  boat: BOAT,
   achievements: ACHIEVEMENTS,
   house: HOUSE,
   trophies: TROPHIES,

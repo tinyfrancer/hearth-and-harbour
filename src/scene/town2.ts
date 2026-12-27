@@ -149,6 +149,9 @@ const SHIP: Use = {
 const WRECK: Use = {
   name: 'The rock',
   lines: ['A rock with a face, and the bones of a ship that met it. The face looks sorry. Mostly.'],
+  duskLines: [
+    'The top of it is warm to look at, some nights. No lamp up there. No stairs, either.',
+  ],
 };
 
 /** What each placement with a name of its own says. */

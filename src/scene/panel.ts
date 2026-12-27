@@ -19,19 +19,35 @@ export function linesFor(use: Use, time: TimeOfDay): readonly string[] {
   return time === 'dusk' && use.duskLines ? use.duskLines : use.lines;
 }
 
+/** Whether the player has ever found an item. */
+export type Has = (item: string) => boolean;
+
 /**
  * What someone says on their `visit`th visit (counting from 1): the next of
  * their lines each time, in order and then round again. After dark their
- * evening lines come first in the round. Null for something with nothing to say.
+ * evening lines come first in the round, and before those what they have to
+ * say of something the player `has` found. Null for something with nothing to say.
  */
-export function sayingFor(use: Use, time: TimeOfDay, visit: number): string | null {
-  const round = [...(time === 'dusk' ? (use.duskSays ?? []) : []), ...(use.says ?? [])];
+export function sayingFor(
+  use: Use,
+  time: TimeOfDay,
+  visit: number,
+  has: Has = () => false,
+): string | null {
+  const known = (use.knows ?? []).filter(({ item }) => has(item)).map(({ line }) => line);
+  const round = [...known, ...(time === 'dusk' ? (use.duskSays ?? []) : []), ...(use.says ?? [])];
   if (round.length === 0) return null;
   const i = (((Math.max(1, visit) - 1) % round.length) + round.length) % round.length;
   return round[i]!;
 }
 
-export function usePanel(use: Use, time: TimeOfDay, actions: PanelActions, visit = 1): HTMLElement {
+export function usePanel(
+  use: Use,
+  time: TimeOfDay,
+  actions: PanelActions,
+  visit = 1,
+  has?: Has,
+): HTMLElement {
   const close = h('button', {
     class: 'scene-panel-close',
     text: '×',
@@ -39,7 +55,7 @@ export function usePanel(use: Use, time: TimeOfDay, actions: PanelActions, visit
     on: { click: actions.close },
   });
   const opens = use.button?.opens;
-  const say = sayingFor(use, time, visit);
+  const say = sayingFor(use, time, visit, has);
   // A face beside the name once the art lane has drawn one; until then, just the name. The whole
   // face at whole device pixels, as large as fits beside the name (`face.ts`).
   const art = use.portrait ? wholeFace(use.portrait) : null;

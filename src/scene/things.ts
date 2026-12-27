@@ -38,6 +38,8 @@ export interface Use {
   readonly says?: readonly string[];
   /** Said after dark before going round `says`, so the first visit of an evening hears one of these. */
   readonly duskSays?: readonly string[];
+  /** Said before any of those once the player has found an item: someone who knows a thing when they see it. */
+  readonly knows?: readonly { readonly item: string; readonly line: string }[];
   readonly button?: { readonly label: string; readonly opens: Opens };
   /** Whose face to show beside the words, by the art lane's portrait id, when it has drawn one. */
   readonly portrait?: string;

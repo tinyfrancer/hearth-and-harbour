@@ -2,12 +2,14 @@ import type { Palette } from '../art/palette';
 import { sheet } from '../ink/ink';
 import type { Content } from '../core/content';
 import type { GameState } from '../core/state';
+import { shownAt } from '../core/house';
 import { h } from '../ui/dom';
 import type { Shell, View } from '../ui/view';
 import { chooseTime, other, townTime } from './daylight';
 import { closePanel, startPlay, visitsTo, type Play } from './play';
 import { loadingScene } from './loadingScene';
 import { sayingFor } from './panel';
+import { LAMP_STONE } from './rockLight';
 import { stage } from './stage';
 import type { Cell, Point } from './tileMap';
 import type { Thing } from './things';
@@ -135,6 +137,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
       keep: (next) => {
         play = next;
       },
+      has: found,
       // The boat and all by it open the chart, which is this view's own, not a panel.
       ownPanel: opensChart,
       outside: (now) => {
@@ -232,6 +235,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
             ring: ringedNow,
             pointer,
             away: gone ? waterOf(palette) : null,
+            rock: shownAt(latest, LAMP_STONE) !== null,
           },
           palette,
         );
@@ -286,6 +290,9 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
   /** The harbour chart, while it is open, and which thing opened it. */
   let chart: (ChartPanel & { for: string }) | null = null;
 
+  /** Whether an item is in the collection log. */
+  const found = (item: string): boolean => latest.collection.includes(item);
+
   /** The hero is away on trips to a dungeon: the boat is out. */
   const away = (): boolean => idleRunOf(latest) !== null;
 
@@ -310,7 +317,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
       use && by === 'ferryman'
         ? away()
           ? FERRYMAN_AWAY
-          : sayingFor(use, townTime(), visitsTo(shownPlay(), by))
+          : sayingFor(use, townTime(), visitsTo(shownPlay(), by), found)
         : null;
     const panel = chartPanel({
       content,
