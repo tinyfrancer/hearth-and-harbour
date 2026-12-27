@@ -145,6 +145,7 @@ describe('the house page', () => {
 
   it('adds to a trophy for going back, and says when something next joins it', () => {
     playing({ ...house(['trophy_wall']), dungeons: { tidepool_cave: { clears: 30 } } });
+    goIn();
     tap('[data-house-spot="trophy_wall"]');
     expect(q('[data-trophy-more="tidepool_cave"]').textContent).toContain('His other claw');
     expect(q('[data-trophy-next="tidepool_cave"]').textContent).toBe(
