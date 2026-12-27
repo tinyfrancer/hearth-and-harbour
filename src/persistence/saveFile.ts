@@ -27,7 +27,7 @@ export type SaveExport =
 
 export type SaveReadResult = { ok: true; state: GameState } | { ok: false; reason: string };
 
-const NOT_A_SAVE = "That isn't a Hearth & Harbour save.";
+const NOT_A_SAVE = "That isn't a Candle Coast: Hearth save.";
 const TOO_NEW =
   'That save was made by a newer version of the game. Reload to update, then try again.';
 const TOO_OLD = 'That save is from a version of the game too old to load.';

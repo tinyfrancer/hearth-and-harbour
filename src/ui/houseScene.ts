@@ -1,5 +1,4 @@
 import {
-  FIRE2,
   FIRE2_FRAMES,
   FIRE2_FRAME_MS,
   FURNISHING2,
@@ -9,24 +8,18 @@ import {
   ROOMS2,
   WALK2_FROM,
   WALK2_TO,
-  firePixels,
-  housePixels,
-  onCanvas,
+  drawFire,
+  firePrints,
+  housePrint,
   type Box2,
   type HouseScene,
   type RoomArtId,
+  type TimeOfDay,
 } from '../art/houseArt';
-import { artH, artW } from '../art/town2/raster';
-import {
-  FIGURE2_ANCHOR_X,
-  FIGURE2_SOLE_Y,
-  IDLE2_FRAMES,
-  IDLE2_FRAME_MS,
-  WALK2_STRIDE,
-  c2Scale,
-  characterIdle2,
-  characterWalk2,
-} from '../art/character2';
+import { WALK2_STRIDE } from '../art/figures';
+import { DUSK_DARK, heroArt, lightColour } from '../ink/hero';
+import { tint, whenIn } from '../ink/ink';
+import { breathAt } from './figure';
 import { h } from './dom';
 import type { DrawnLook } from './look';
 
@@ -37,7 +30,7 @@ import type { DrawnLook } from './look';
  * kept until something in the house changes; a frame draws only what moved.
  */
 
-export type TimeOfDay = Parameters<typeof housePixels>[1];
+export type { TimeOfDay };
 
 /** Evening from six until six, as in town (src/scene/daylight.ts). */
 export const houseLight = (hour: number): TimeOfDay => (hour >= 18 || hour < 6 ? 'dusk' : 'day');
@@ -129,22 +122,43 @@ export const jumpHome = (me: AtHome): AtHome =>
 const still = (): boolean =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/** The last picture drawn, kept: opening the page again, or a card, redraws nothing. */
-let kept: { key: string; picture: HTMLCanvasElement } | null = null;
-const fires = new Map<string, HTMLCanvasElement>();
+/** The last picture laid together, kept: opening the page again, or a card, lays nothing again. */
+let kept: { key: string; picture: HTMLCanvasElement; ready: boolean } | null = null;
 
-function pictureOf(scene: HouseScene, time: TimeOfDay): HTMLCanvasElement {
-  const key = JSON.stringify([scene, time]);
-  if (kept?.key !== key) kept = { key, picture: onCanvas(housePixels(scene, time)) };
-  return kept.picture;
+/** The house as it stands, on a canvas of its own at `k` dots an art pixel. Not ready until its prints are in. */
+function pictureOf(
+  scene: HouseScene,
+  time: TimeOfDay,
+  k: number,
+  then: () => void,
+): NonNullable<typeof kept> {
+  const key = JSON.stringify([scene, time, k]);
+  if (kept?.key === key) {
+    if (!kept.ready) whenIn(housePrint(scene, time).needs, then);
+    return kept;
+  }
+  const picture = document.createElement('canvas');
+  picture.width = HOUSE2_W * k;
+  picture.height = HOUSE2_H * k;
+  const made = { key, picture, ready: false };
+  kept = made;
+  const print = housePrint(scene, time);
+  whenIn(print.needs, () => {
+    const c = picture.getContext('2d');
+    if (!c) return;
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    print.draw(c, k);
+    made.ready = true;
+    then();
+  });
+  return made;
 }
 
-function fireOf(frame: number, time: TimeOfDay): HTMLCanvasElement {
-  const key = `${frame} ${time}`;
-  let canvas = fires.get(key);
-  if (!canvas) fires.set(key, (canvas = onCanvas(firePixels(frame, time))));
-  return canvas;
-}
+/** How much bigger he is drawn indoors than about town: the house is seen from the front. */
+const INDOORS = 1.14;
+/** His own small canvas: room for a stride and whatever he carries, in art pixels. */
+const HIM = { w: 170, h: 150, x: 85, y: 122 };
 
 /** Something in the picture that answers to a tap. */
 export interface Hotspot {
@@ -238,12 +252,13 @@ export function houseStage(
 ): HouseStage {
   const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
   const wide = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 390;
-  const scale = c2Scale(wide, dpr);
-  const css = scale / dpr;
+  // As wide as the page, and drawn at its own dots or the screen's, whichever is fewer.
+  const css = Math.min(wide, 480) / HOUSE2_W;
+  const scale = Math.min(3, css * dpr);
   const canvas = document.createElement('canvas');
-  canvas.className = 'pixel-art house-picture';
-  canvas.width = HOUSE2_W * scale;
-  canvas.height = HOUSE2_H * scale;
+  canvas.className = 'house-picture';
+  canvas.width = Math.round(HOUSE2_W * scale);
+  canvas.height = Math.round(HOUSE2_H * scale);
   canvas.style.width = `${HOUSE2_W * css}px`;
   canvas.style.height = `${HOUSE2_H * css}px`;
   canvas.setAttribute('role', 'img');
@@ -298,8 +313,8 @@ export function houseStage(
     const moving = me.to !== null;
     const climbing = me.y !== ROOMS2[me.room].feet;
     const flame = lit ? Math.floor(now / FIRE2_FRAME_MS) % FIRE2_FRAMES : 0;
-    const breath = Math.floor(now / IDLE2_FRAME_MS) % IDLE2_FRAMES;
-    const step = Math.floor(me.gone / WALK2_STRIDE);
+    const breath = breathAt(now);
+    const step = Math.floor(me.gone / WALK2_STRIDE) % 8;
     // Drawn on whole art pixels, so he never shimmers against the boards.
     const x = Math.round(me.x);
     const y = Math.round(me.y);
@@ -308,28 +323,42 @@ export function houseStage(
     shown = key;
     canvas.dataset.hero = `${me.room} ${x} ${y}`;
     if (!ctx) return;
+    const again = (): void => {
+      shown = '';
+    };
+    const house = pictureOf(scene, time, scale, again);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(pictureOf(scene, time), 0, 0, canvas.width, canvas.height);
+    if (!house.ready) return;
+    ctx.drawImage(house.picture, 0, 0);
     if (lit) {
-      ctx.drawImage(
-        fireOf(flame, time),
-        FIRE2.x * scale,
-        FIRE2.y * scale,
-        FIRE2.w * scale,
-        FIRE2.h * scale,
-      );
+      whenIn(fires, () => undefined);
+      drawFire(ctx, flame, time, scale);
     }
-    const figure = moving
-      ? characterWalk2(hero.look, hero.worn, time, climbing ? 'up' : me.facing, step)
-      : characterIdle2(hero.look, hero.worn, time, breath);
-    ctx.drawImage(
-      figure,
-      (x - FIGURE2_ANCHOR_X) * scale,
-      (y - FIGURE2_SOLE_Y) * scale,
-      artW(figure) * scale,
-      artH(figure) * scale,
+    const figure = heroArt(
+      hero.look,
+      hero.worn,
+      moving ? 'walk' : 'idle',
+      moving ? (climbing ? 4 : 2) : 0,
+      moving ? step : breath,
+      { ax: HIM.x, ay: HIM.y, left: moving && !climbing && me.facing === 'left', size: INDOORS },
     );
+    whenIn(figure.needs, () => undefined);
+    if (!himCtx) return;
+    himCtx.clearRect(0, 0, him.width, him.height);
+    if (!figure.needs.every((n) => n.now)) {
+      setTimeout(again, 120);
+      return;
+    }
+    figure.draw(himCtx, scale, time);
+    if (time === 'dusk')
+      tint(himCtx, lightColour({ dark: DUSK_DARK, lamp: lit && me.room === 'hall' ? 0.85 : 0.5 }));
+    ctx.drawImage(him, (x - HIM.x) * scale, (y - HIM.y) * scale);
   };
+  const fires = firePrints(time);
+  const him = document.createElement('canvas');
+  him.width = Math.ceil(HIM.w * scale);
+  him.height = Math.ceil(HIM.h * scale);
+  const himCtx = ctx ? him.getContext('2d') : null;
 
   return {
     el,

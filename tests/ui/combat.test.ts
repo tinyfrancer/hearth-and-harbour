@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { settleRun } from '../../src/core/run';
 import { newGame, type GameState } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
 import { CONTENT } from '../../src/data';
@@ -141,18 +140,6 @@ describe('the Combat section', () => {
     expect(q('[data-cast="brinebeard"] .drops').textContent).toBe('Drops: ?, ?, ?, ?, Spyglass');
     // ...names nothing of the giant crab's, nor a tricorn found elsewhere the powder monkey's.
     expect(q('[data-cast="giant_crab"] .drops').textContent).toBe('Drops: ?, ?');
-  });
-
-  it("names a grotto foe's drops from the run that saw them dropped", () => {
-    // What a run reports, settled as the town's scene settles it.
-    const after = settleRun(
-      newGame('Cody', clock),
-      { kills: { powder_monkey: 1 }, dropped: { powder_monkey: ['tricorn'] } },
-      CONTENT,
-    );
-    playing({ bestiary: after.bestiary });
-    q<HTMLButtonElement>('[data-combat]').click();
-    expect(q('[data-cast="powder_monkey"] .drops').textContent).toBe('Drops: ?, Tricorn');
   });
 
   it('fills the food slot and moves the line to eat at', () => {
@@ -349,15 +336,13 @@ describe('the Dungeons card (wave 15)', () => {
     expect(card.compareDocumentPosition(q('[data-area]')) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    expect(card.querySelector('button.primary')!.textContent).toBe('To the harbour');
+    expect(card.querySelector(':scope > button.primary')!.textContent).toBe('To the harbour');
   });
 
-  it('shows clears and the best time once cleared, and what opens next', () => {
-    let state = newGame('Cody', clock);
-    state = settleRun(state, { cleared: 'tidepool_cave', timeMs: 101_400 }, CONTENT);
-    state = settleRun(state, { cleared: 'tidepool_cave', timeMs: 84_900 }, CONTENT);
-    state = settleRun(state, { cleared: 'brinebeards_grotto', timeMs: 512_000 }, CONTENT);
-    playing(state);
+  it('shows the trips home once cleared, and what opens next', () => {
+    playing({
+      dungeons: { tidepool_cave: { clears: 2, bestMs: 84_900 }, brinebeards_grotto: { clears: 1 } },
+    });
     q<HTMLButtonElement>('[data-combat]').click();
     expect(rows()).toEqual([
       'tidepool_cave cleared',
@@ -367,11 +352,9 @@ describe('the Dungeons card (wave 15)', () => {
       'unknown_3 soon',
     ]);
     expect(q('[data-dungeon-row="tidepool_cave"]').textContent).toContain(
-      'Recommended combat level 1 · cleared 2 times · best 1:24',
+      'Recommended combat level 1 · 2 trips home',
     );
-    expect(q('[data-dungeon-row="brinebeards_grotto"]').textContent).toContain(
-      'cleared once · best 8:32',
-    );
+    expect(q('[data-dungeon-row="brinebeards_grotto"]').textContent).toContain('1 trip home');
     // Wave 20: the burrow, open, says honestly what its first clear brings: a tier still to come.
     expect(q('[data-dungeon-row="thistlewood_burrow"] [data-tier="3"]').textContent).toBe(
       'Its first clear unlocks tier 3, still being built: levels 40 to 60 in every skill.',
@@ -379,11 +362,9 @@ describe('the Dungeons card (wave 15)', () => {
   });
 
   it('says tier 3 is unlocked and still being built once the burrow is cleared', () => {
-    let state = newGame('Cody', clock);
-    state = settleRun(state, { cleared: 'brinebeards_grotto', timeMs: 512_000 }, CONTENT);
-    state = settleRun(state, { cleared: 'thistlewood_burrow', timeMs: 530_000 }, CONTENT);
-    expect(state.bank).toMatchObject({ amber: 10, cooked_swordfish: 10 });
-    playing(state);
+    playing({
+      dungeons: { brinebeards_grotto: { clears: 1 }, thistlewood_burrow: { clears: 1 } },
+    });
     q<HTMLButtonElement>('[data-combat]').click();
     const line = q('[data-dungeon-row="thistlewood_burrow"] [data-tier="3"]');
     expect(line.textContent).toBe(

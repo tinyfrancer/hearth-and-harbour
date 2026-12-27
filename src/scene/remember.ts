@@ -1,7 +1,6 @@
 /*
  * One-off things the scene remembers about a player: the first visit's pan
- * to the boat has been seen, the chart has been opened, a lesson has been
- * learned, tips were put away. Kept in the save through the shell's
+ * to the boat has been seen, the chart has been opened. Kept in the save through the shell's
  * `remembered`/`remember` (lane A's save version 10: short plain keys, kept
  * once), and for the page as well, so a shell without them (a test's) still
  * remembers until the page is reloaded.
@@ -64,10 +63,4 @@ export const KEYS = {
   pan: 'town.pan',
   /** The harbour chart has been opened: the edge-of-screen pointer to the boat is done. */
   chart: 'town.chart',
-  /** A lesson learned, by its dungeon's short name and the lesson's id. */
-  lesson: (dungeon: string, id: string) => `${dungeon}.lesson.${id}`,
-  /** "Skip tips" pressed in a dungeon, by its short name. */
-  tipsOff: (dungeon: string) => `${dungeon}.tips.off`,
-  /** The challenges' tracker folded in a run: it starts folded from then on. */
-  trackerOff: 'run.tracker.off',
 } as const;

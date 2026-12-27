@@ -7,8 +7,7 @@
 import { combatLevel } from '../core/bounty';
 import type { Content } from '../core/content';
 import type { GameState } from '../core/state';
-import { dungeonScene } from './dungeons';
-import { chartRow, dungeonsInOrder, dungeonStatus, mayEnter, type DungeonState } from './fromLaneA';
+import { chartRow, dungeonsInOrder, dungeonStatus, mayIdle, type DungeonState } from './fromLaneA';
 import type { HarbourChart } from './fromLaneB';
 import type { Point } from './tileMap';
 
@@ -23,10 +22,9 @@ export interface Landing {
   /** What unlocks it, in a line. */
   readonly unlock: string;
   readonly clears: number;
-  readonly bestMs?: number;
   /** Where it is on the map, in map pixels. */
   readonly at: Point;
-  /** Whether the boat will row there now: open or cleared, and a dungeon this scene can play. */
+  /** Whether the boat will row there now: open or cleared. */
   readonly rowable: boolean;
 }
 
@@ -54,9 +52,8 @@ export function landings(state: GameState, content: Content, map: HarbourChart):
       recommended: status.recommended,
       unlock: status.unlock,
       clears: status.clears,
-      ...(status.bestMs !== undefined ? { bestMs: status.bestMs } : {}),
       at: place,
-      rowable: mayEnter(state, row.id, content) && dungeonScene(row.id) !== null,
+      rowable: mayIdle(state, row.id, content),
     });
   }
   return out;
@@ -87,7 +84,7 @@ export function levelWarning(state: GameState, landing: Landing): string | null 
 
 /** What to bring, in a line, for a landing. */
 export function whatToBring(state: GameState, landing: Landing): string {
-  if (landing.recommended <= 1) return 'Nothing but yourself: there are fish to find in the cave.';
+  if (landing.recommended <= 1) return 'Nothing but yourself. A first trip is safe enough.';
   const food = state.food ? '' : ' You have no food in your food slot.';
   return `Armour, a weapon, and a good stack of cooked fish in your food slot.${food}`;
 }

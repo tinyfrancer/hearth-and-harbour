@@ -5,15 +5,18 @@ import { bountyReady } from '../../src/core/bounty';
 import { busy, hitPoints, startFight } from '../../src/core/combat';
 import type { Content } from '../../src/core/content';
 import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../../src/core/idleRun';
+import { mayEnter } from '../../src/core/dungeons';
 import { DAY_MS, dailyModifier, localDay, modifierOn } from '../../src/core/progress';
 import { seedFrom } from '../../src/core/rng';
 import type { GameState } from '../../src/core/state';
+import { tierUnlocked } from '../../src/core/tiers';
 import { CONTENT } from '../../src/data';
 import { characterAt } from '../data/fighting';
 import { withDay } from '../data/idleRuns';
 
 const CAVE = 'tidepool_cave';
 const GROTTO = 'brinebeards_grotto';
+const BURROW = 'thistlewood_burrow';
 const HOUR = 60 * 60 * 1000;
 /** Noon UTC on a day of October 2026. */
 const NOON = Date.UTC(2026, 9, 11, 12);
@@ -23,7 +26,7 @@ function ok(result: { ok: true; state: GameState } | { ok: false; reason: string
   return result.state;
 }
 
-/** A character of a level who has cleared a dungeon by hand, with fish, dice of `seed`. */
+/** A character of a level who has been home from a dungeon once, with fish, dice of `seed`. */
 function cleared(level: number, dungeon: string, { seed = 1, food = 0 } = {}): GameState {
   const state = characterAt(level, { seed, food });
   return { ...state, rng: seedFrom(seed), dungeons: { [dungeon]: { clears: 1 } } };
@@ -89,16 +92,20 @@ function expectCutsAgree(
 const around = (t: number): number[] => [t - 1, t, t + 1];
 const runs = (state: GameState, dungeon: string): number => state.dungeons[dungeon]?.idleRuns ?? 0;
 
-describe('sending the hero through a dungeon idle', () => {
-  it('is only for a dungeon cleared by hand, whose row says how', () => {
+describe('sending the hero on trips to a dungeon', () => {
+  it('is for any dungeon the boat goes to, from the first day', () => {
     const fresh = characterAt(1);
-    expect(startIdleRun(fresh, CAVE, CONTENT, NOON)).toEqual({
+    expect(startIdleRun(fresh, CAVE, CONTENT, NOON).ok).toBe(true);
+    expect(startIdleRun(fresh, BURROW, CONTENT, NOON)).toEqual({
       ok: false,
-      reason: 'Clear Tidepool Cave by hand first.',
+      reason: CONTENT.dungeons![BURROW]!.unlockText,
     });
-    expect(startIdleRun(fresh, 'thistlewood_burrow', CONTENT, NOON).ok).toBe(false);
-    expect(startIdleRun(fresh, 'nowhere', CONTENT, NOON).ok).toBe(false);
-    expect(startIdleRun(cleared(1, CAVE), CAVE, CONTENT, NOON).ok).toBe(true);
+    expect(startIdleRun(cleared(1, GROTTO), BURROW, CONTENT, NOON).ok).toBe(true);
+    for (const id of ['unknown_2', 'nowhere', 'constructor'])
+      expect(startIdleRun(fresh, id, CONTENT, NOON), id).toEqual({
+        ok: false,
+        reason: 'The boat cannot take you there.',
+      });
   });
 
   it('replaces whatever was running, carrying the hit points in and out', () => {
@@ -145,7 +152,7 @@ describe('sending the hero through a dungeon idle', () => {
   });
 });
 
-describe('a dungeon run idle, event by event', () => {
+describe('trips, event by event', () => {
   it('runs the rooms over and over: kills in the bestiary, its drops in the bank, runs counted', () => {
     const start = sent(cleared(1, CAVE), CAVE);
     const after = advance(start, HOUR, CONTENT);
@@ -162,27 +169,68 @@ describe('a dungeon run idle, event by event', () => {
     expect(after.idleRun!.loot).toEqual(after.bank);
   });
 
-  it('never counts as a clear, and never pays a first clear or a challenge', () => {
-    const start = sent(cleared(10, CAVE, { food: 200 }), CAVE);
-    const after = advance(start, 3 * HOUR, CONTENT);
-    expect(after.dungeons[CAVE]).toEqual({ clears: 1, idleRuns: runs(after, CAVE) });
-    expect(after.bank.bronze_sword).toBeUndefined();
-    expect(after.bountyPoints).toBe(0);
+  it('counts each trip home as a clear, and pays the first clear’s reward once', () => {
+    const start = sent(characterAt(10, { seed: 1, food: 200 }), CAVE);
+    expect(start.dungeons).toEqual({});
+    const home = firstMoment(start, (state) => runs(state, CAVE) >= 1);
+    // Not a moment before the boat turns for home.
+    expect(advance(start, home - 1, CONTENT).dungeons).toEqual({});
+    const first = advance(start, home, CONTENT);
+    expect(first.dungeons[CAVE]).toMatchObject({ clears: 1, idleRuns: 1 });
+    expect([first.bank.bronze_sword, first.bank.cooked_shrimp]).toEqual([1, 5]);
+    // Found on the trip and given for it are kept apart: the trip's own loot holds no sword.
+    expect(first.idleRun!.loot.bronze_sword).toBeUndefined();
+    const later = advance(first, 3 * HOUR, CONTENT);
+    expect(later.dungeons[CAVE]!.clears).toBe(runs(later, CAVE));
+    expect(later.dungeons[CAVE]!.clears).toBeGreaterThan(50);
+    expect([later.bank.bronze_sword, later.bank.cooked_shrimp]).toEqual([1, 5]);
   });
 
-  it('keeps only a share of what falls, and never the rarest things', () => {
-    // Ten hours of the grotto at level 30 meet the captain dozens of times.
-    const start = sent(cleared(30, GROTTO, { food: 5000 }), GROTTO, withDay(GROTTO, null));
-    const after = advance(start, 10 * HOUR, withDay(GROTTO, null));
-    const done = runs(after, GROTTO);
-    expect(done).toBeGreaterThan(30);
-    expect(after.bank.brinebeards_anchor).toBeUndefined();
-    expect(after.bank.ships_figurehead).toBeUndefined();
-    // Every foe drops doubloons on every kill: 26 to 50 a run by hand; idle, half of them kept.
-    const perRun = after.bank.doubloon! / done;
-    expect(perRun).toBeGreaterThan(13 * 0.8);
-    expect(perRun).toBeLessThan(25 * 1.1);
+  it('opens what a first clear opens: the grotto’s first trip home opens the burrow and tier 2', () => {
+    const start = sent(characterAt(25, { seed: 1, food: 500 }), GROTTO);
+    expect([tierUnlocked(start, 2, CONTENT), mayEnter(start, BURROW, CONTENT)]).toEqual([
+      false,
+      false,
+    ]);
+    const after = advance(start, HOUR, CONTENT);
+    expect(after.dungeons[GROTTO]!.clears).toBeGreaterThanOrEqual(1);
+    expect([tierUnlocked(after, 2, CONTENT), mayEnter(after, BURROW, CONTENT)]).toEqual([
+      true,
+      true,
+    ]);
   });
+
+  it('adds to the clears of a character who used to play dungeons by hand, and keeps their records', () => {
+    const old = {
+      ...cleared(10, CAVE, { food: 200 }),
+      dungeons: { [CAVE]: { clears: 7, bestMs: 81_000, challenges: ['tidepool_cave.quick'] } },
+    };
+    const after = advance(sent(old, CAVE), HOUR, CONTENT);
+    expect(after.dungeons[CAVE]).toMatchObject({
+      clears: 7 + runs(after, CAVE),
+      bestMs: 81_000,
+      challenges: ['tidepool_cave.quick'],
+    });
+    // The first clear was long ago.
+    expect(after.bank.bronze_sword).toBeUndefined();
+  });
+
+  it('is no clear when it ends in a knock-out, though what was found is kept', () => {
+    const start = sent(characterAt(10, { seed: 1, food: 10 }), GROTTO);
+    const after = advance(start, HOUR, CONTENT);
+    expect(after.idleRun).toBeNull();
+    expect(after.dungeons).toEqual({});
+    expect(after.bank.doubloon).toBeGreaterThan(0);
+  });
+
+  it('finds everything on a dungeon’s list in the end, the rarest things too', () => {
+    // Weeks of the grotto at level 35: the captain met thousands of times.
+    const start = sent(cleared(35, GROTTO, { food: 1_000_000 }), GROTTO);
+    const after = advance(start, 400 * HOUR, CONTENT);
+    for (const item of CONTENT.dungeons![GROTTO]!.loot) {
+      expect(after.bank[item] ?? 0, item).toBeGreaterThan(0);
+    }
+  }, 60_000);
 
   it('counts kills to a bounty held, and with auto bounty hands it in and goes on', () => {
     const hunting = {
@@ -208,24 +256,12 @@ describe('a dungeon run idle, event by event', () => {
     expect(fed.idleRun).not.toBeNull();
   });
 
-  it('plays every trade day plain, catch and bonus both left out (wave 18)', () => {
-    const plainDay = withDay(GROTTO, null);
-    const plain = advance(
-      sent(cleared(20, GROTTO, { food: 100 }), GROTTO, plainDay),
-      HOUR,
-      plainDay,
-    );
-    for (const id of CONTENT.dungeons![GROTTO]!.modifiers!) {
-      const day = withDay(GROTTO, id);
-      const start = sent(cleared(20, GROTTO, { food: 100 }), GROTTO, day);
-      expect(start.idleRun!.modifier, id).toBeNull();
-      // Run for run, fish for fish, the plain day's hour.
-      expect(advance(start, HOUR, day), id).toEqual(plain);
-    }
-    // A run saved under a trade day before wave 18 is played plain from then on.
-    const begun = sent(cleared(20, GROTTO, { food: 100 }), GROTTO, plainDay);
+  it('plays a trip saved under a day the tables no longer hold as a plain one', () => {
+    const begun = sent(cleared(20, GROTTO, { food: 100 }), GROTTO);
+    expect(begun.idleRun!.modifier).toBeNull();
+    const plain = advance(begun, HOUR, CONTENT);
     const old = { ...begun, idleRun: { ...begun.idleRun!, modifier: 'angry_crew' } };
-    expect(advance(old, HOUR, withDay(GROTTO, 'angry_crew'))).toEqual(plain);
+    expect(advance(old, HOUR, CONTENT)).toEqual(plain);
   });
 
   it('takes a kind day as it comes', () => {
@@ -331,7 +367,7 @@ describe('however the time is cut up', () => {
   }, 60_000);
 });
 
-describe('the runs’ calendar', () => {
+describe('the trips’ calendar', () => {
   it('is set to the app’s clock without paying anything, the run under way keeping its day', () => {
     const start = advance(sent(cleared(1, CAVE), CAVE), 90_000, CONTENT);
     const later = alignIdleClock(start, NOON + 3 * DAY_MS, 120);
@@ -342,7 +378,7 @@ describe('the runs’ calendar', () => {
   });
 });
 
-describe('the away report for idle runs', () => {
+describe('the away report for trips', () => {
   it('counts runs, kills, food and loot, and says how they ended', () => {
     const start = sent(cleared(10, GROTTO, { food: 12 }), GROTTO);
     const { state, report } = catchUp(start, 2 * HOUR, CONTENT);
@@ -354,9 +390,17 @@ describe('the away report for idle runs', () => {
       eaten: 12,
       food: 'cooked_herring',
       arrows: 0,
+      first: false,
+      opened: [],
     });
     expect(report!.stopped).toEqual({ reason: 'died' });
     expect(report!.fight).toBeNull();
     expect(report!.items.doubloon).toBeGreaterThan(0);
+  });
+
+  it('says when a first trip home came while away, and what it opened', () => {
+    const start = sent(characterAt(25, { seed: 1, food: 500 }), GROTTO);
+    const { report } = catchUp(start, HOUR, CONTENT);
+    expect(report!.dungeon).toMatchObject({ dungeon: GROTTO, first: true, opened: [BURROW] });
   });
 });

@@ -1,11 +1,10 @@
-# Art Style Guide: Hearth & Harbour
+# Art Style Guide: Candle Coast: Hearth
 
-Status: the whole game is printed in **Ink and ember** (next section; December 2026, from Cody's ask
-for "a complete graphic overhaul … based on how you feel it should look based on the gameplay",
-released on Cody's yes). The rules for how each thing is _drawn_ (sizes, poses, faces,
-shapes, what covers what) are the sections after it and still hold. Where they speak of colours,
-ramps, dither, outlines, scaling, glows, fonts or menu panels, Ink and ember has replaced them.
-The first reference picture was the town mock-up, `docs/art-reference/town-mockup.html`.
+Status: everything is **printed in ink** (December 2026, Cody's pick of three looks, shared with
+Candle Coast: Nightfall). The next section is the look. The sections after it are from the pixel
+drawings before it: what they say of poses, who people are, how things are held, what covers what and
+what each place is made of still holds, and the prints follow it; what they say of sizes in pixels,
+ramps, dither, presses and painters is history.
 
 ## Ink and ember
 
@@ -13,49 +12,35 @@ The first reference picture was the town mock-up, `docs/art-reference/town-mocku
 
 **Why, from the play.** Most of an evening with the game is spent reading it: levels, logs, counts,
 what is nearly done. So the menus are pages, made to be read: dark ink on cream paper in a book
-face, bound in night-blue cloth. The town and the dungeons are the book's plates, hand-coloured
-prints with few inks and clean edges, so that a foe, a drop or a mark on the ground is seen at once
-on a small screen. And the game is about keeping a fire going while something slow gets done, so
-there is one hot ink, and it is spent only on what is burning, working or ready.
+face, bound in night-blue cloth. The town, the house and the caves are the book's plates. And the
+game is about keeping a fire going while something slow gets done, so there is one hot ink, and it is
+spent only on what is burning, working or ready.
 
-### The press (`src/art/print/press.ts`)
+### The ink
 
-- Drawings are still grids of cells, a material at a step of light. The press reads the grid as a
-  printmaker reads a sketch: it cuts the stairs along every edge into curves, and lays whole flat
-  inks between them. Nothing about a drawing's size, place or shape changes, so no game rule does.
-- **Four flat inks a material** (`ramps.ts`, `cave.ts`): paper, light, shade, deep. The seven steps
-  painters use are gathered into them. No gradients and no per-pixel dither.
-- **One key line** for everything, a blue-black (`KEY`), the way a woodcut has one block of line. It
-  swells at joins and thins at ends. This is what makes a crab, a crate and a captain look like
-  pages of one book.
-- **Big plain stuffs are cut in strokes** (`MARK`): shade on ground, walls and rock is slanting
-  graver's strokes, water is long level ripples. The lit side is left clear, and small things
-  (skin, metal, icons, cobbles) are always flat: strokes on something small are noise.
-- **Detail**: scenes keep everything at `DETAIL` (2) dots an art pixel and draw it at its size in art
-  pixels (`lay`, `artW`, `artH`; never `image.width`). Menus print at the size they are shown
-  (`menuDetail`). Pictures are smooth, so they are drawn with smoothing on.
-- A sheet printed in strips is given its neighbours' edge rows (`from`), so strokes and curves run
-  on across the joins.
-
-### The knife (`src/art/print/cut.ts`)
-
-- People, creatures and faces are not pressed but **cut** (`cut: true` on a picture;
-  `figurePicture`). The press rounds each cell into its neighbours: right for ground and walls, but
-  it closed mouths and put a kink in every slanting blade. The knife follows each ink's edge, cuts a
-  run of steps as one straight stroke and leaves corners as corners.
-- Never hatched. Strokes are for scenery; a figure is told from it by having none.
-- **Eyes** are two cells by three, dark, with one catch-light on the lit side of each. A face is an
-  expression first: the alewife laughs, the ferryman winks, a foe scowls.
-- **Each person is one shape** you would know from its shadow (an apron, a basket on the head, an
-  oar, a stoop). If two townsfolk could swap shadows, redraw one.
-- Thread and smoke (the `smoke` stuff) carry no key line: a line each side of one makes it a rope.
+- **Shapes first, then the pen.** Every picture is a solid shape seen by a camera (`prints/`), and
+  the pen goes over what the camera saw: a dark line round each thing, a thinner one where one part
+  crosses another, and strokes laid where the light does not reach. So the light, the shadows and
+  the way a cloak hangs are true, and the line is still a hand's.
+- **Few flat tones a material**: paper, light, shade, deep. Shade is cut in slanting strokes, not
+  blended; water is long level ripples. Skin, metal and anything small stays flat.
+- **The outer line is the heaviest** and swells and thins. It is what makes a crab, a crate and a
+  captain look like pages of one book.
+- **Day and dusk are two printings** of the same shapes, not a tint: at dusk the lamps are what
+  lights things.
+- **People first.** A figure is told from the ground by its line and by having few strokes on it.
+  Each is one shape you would know from its shadow; if two could swap shadows, redraw one.
+- **The hero is printed in layers** (skin, hair, beard, and each thing worn), each with how near the
+  eye every dot is, so the page lays any outfit over any look and gets what covers what right
+  (`src/ink/hero.ts`).
+- Prints are three dots to a town pixel (`DETAIL`); the page draws them at their size and smooth.
+- The designs of people and foes are the ones Cody picked. Redraw one only when asked.
 
 ### Colour
 
-The rules are under Ink and ember. In code there are three files that name colours, and no others:
-`src/art/palette.ts` (the icons', steps named ramp plus number, lightest first: `wood1` to `wood4`),
-`src/art/town2/ramps.ts` (the town's and the figures') and `src/art/dungeon2/cave.ts` (what the
-dungeons add). The menus' are at the top of `src/ui/styles.css`.
+The prints' colours are named in `prints/ramps.py` and beside the thing they colour in `prints/`. The
+menus' are at the top of `src/ui/styles.css`, and `src/ink/marks.ts` has the few the page itself draws
+with.
 
 ## Line and light
 
@@ -486,6 +471,5 @@ The art must be replaceable later without touching game rules:
 
 - Game code refers to things by id ("iron_sword"), never by picture.
 - Collision, hit areas and tap targets are data of their own, never measured from a sprite.
-- Colours are named ramp steps, so a palette change is one file.
-- All drawing lives in its own folder (`src/art/`) that nothing in the game rules imports. The
+- All drawing lives in its own folders (`src/ink/`, `src/art/`) that nothing in the game rules imports. The
   linter enforces this: see `eslint.config.js`.

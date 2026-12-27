@@ -7,11 +7,7 @@
  * other values, so a thing styled for one reads on the other.
  */
 :root,
-.on-paper,
-.dungeon-card,
-.dungeon-confirm,
 .lesson,
-.run-tracker,
 .scene-label {
   /* The page, a slip laid on it, and a well sunk in it. */
   --panel: #f3e5c3;
@@ -39,8 +35,7 @@
 .tabbar,
 .now-strip,
 .title-screen,
-.dungeon,
-.scene-rowing {
+.dungeon {
   --panel: #1b1d38;
   --panel-raised: #272a4c;
   --backdrop: #111226;
@@ -2303,8 +2298,7 @@ button.card:active {
   gap: 2px;
 }
 
-.dungeon-seal,
-.summary-medal {
+.dungeon-seal {
   display: flex;
   flex: none;
 }
@@ -2351,9 +2345,7 @@ button.card:active {
   display: none;
 }
 
-.day-icon,
-.challenge-icon,
-.challenge-medal {
+.day-icon {
   display: flex;
   flex: none;
 }
@@ -2362,15 +2354,6 @@ button.card:active {
   font-size: 17px;
   font-weight: 700;
   color: var(--gold-bright);
-}
-
-.challenges-head {
-  margin: 4px 0 0;
-  font-family: var(--display);
-  font-size: 17px;
-  font-weight: 700;
-  font-style: italic;
-  color: var(--text-muted);
 }
 
 .challenges {
@@ -2388,22 +2371,11 @@ button.card:active {
   gap: 8px;
 }
 
-.challenge-text {
-  flex: 1;
-  min-width: 0;
-  gap: 0;
-}
-
-.challenge-name {
-  font-size: 16px;
-}
-
 .challenge .reward {
   color: var(--text-muted);
 }
 
-.challenge.done .reward,
-.challenge.done .challenge-name {
+.challenge.done .reward {
   color: var(--green);
 }
 

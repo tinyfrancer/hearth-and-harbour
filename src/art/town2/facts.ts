@@ -1,8 +1,7 @@
 /**
  * Every C-scale town piece's facts (size, base line, layer, foot, spots,
- * shadow, ground, what goes with it), written down so the layout needs no
- * drawing (`town2Facts` in pieces.ts). Generated from the drawn pieces;
- * tests/art/town2.test.ts holds that they still match them.
+ * shadow, ground, what goes with it), written down (`town2Facts` in
+ * pieces.ts). The town is laid out, walked in and printed by these.
  */
 import type { Town2Facts, Town2Id } from './pieces';
 

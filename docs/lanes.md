@@ -1,5 +1,8 @@
 # Lanes: building in parallel
 
+The lanes built the game to December 2026, when it was Hearth & Harbour, in pixels, with dungeons
+played by hand. `CLAUDE.md` says what has changed since; what follows is kept as it was.
+
 Up to three Claude Code sessions build at once, one per lane. This file is the whole handoff: a
 session that has only this repository can start from here.
 

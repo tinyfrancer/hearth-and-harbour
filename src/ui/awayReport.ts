@@ -2,7 +2,7 @@ import { OFFLINE_CAP_MS, type AwayReport } from '../core/away';
 import { COINS_PER_POINT } from '../core/bounty';
 import type { Content } from '../core/content';
 import { button, h } from './dom';
-import { formatDuration, formatNumber, listed } from './format';
+import { counted, formatDuration, formatNumber, listed } from './format';
 
 /**
  * The away report: what the character got done while the game was shut, and
@@ -27,7 +27,7 @@ export function awayReportOverlay(
       : monster
         ? `, fighting the ${monster.name}`
         : dungeon
-          ? `, running ${dungeon.name} idle`
+          ? `, on trips to ${dungeon.name}`
           : '';
 
   const gains = [
@@ -90,12 +90,19 @@ export function awayReportOverlay(
       fight.push(`${formatNumber(arrows)} ${arrows === 1 ? 'arrow' : 'arrows'} shot.`);
   }
 
-  // Idle runs' own account: runs finished, foes felled, and the cost.
+  // Trips' own account: how many came home, foes felled, and the cost.
   if (report.dungeon) {
-    const { runs, kills, eaten, arrows, food } = report.dungeon;
+    const { runs, kills, eaten, arrows, food, first, opened } = report.dungeon;
     fight.push(
-      `${formatNumber(runs)} ${runs === 1 ? 'run' : 'runs'} through ${dungeon?.name ?? 'the dungeon'}, ${formatNumber(kills)} ${kills === 1 ? 'foe' : 'foes'} felled.`,
+      `${runs === 0 ? 'No trip' : counted(runs, 'trip')} home from ${dungeon?.name ?? 'the dungeon'}, ${formatNumber(kills)} ${kills === 1 ? 'foe' : 'foes'} felled.`,
     );
+    if (first) fight.push(`First clear of ${dungeon?.name ?? 'the dungeon'}!`);
+    if (opened.length > 0) {
+      const names = listed(opened.map((id) => content.dungeons?.[id]?.name ?? id));
+      fight.push(
+        `${names} ${opened.length === 1 ? 'is' : 'are'} open: the boat at the quay will take you.`,
+      );
+    }
     if (eaten > 0) fight.push(`${formatNumber(eaten)} ${food ? itemName(food) : 'food'} eaten.`);
     if (arrows > 0)
       fight.push(`${formatNumber(arrows)} ${arrows === 1 ? 'arrow' : 'arrows'} shot.`);

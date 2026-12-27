@@ -86,6 +86,6 @@ export function menuScreen(current: () => GameState, actions: MenuActions): HTML
       h('p', { class: 'muted', text: 'Art as it is drawn, before the game has a place for it.' }),
       button('Art gallery', actions.showGallery),
     ]),
-    h('p', { class: 'muted version', text: `Hearth & Harbour v${__APP_VERSION__}` }),
+    h('p', { class: 'muted version', text: `Candle Coast: Hearth v${__APP_VERSION__}` }),
   ]);
 }

@@ -6,84 +6,26 @@
  * through a local signature (`laneB` below), so this scene ran on `main`
  * before they landed: a small marker and a pointer of its own until then.
  */
-import {
-  chartBoat2,
-  chartDot2,
-  chartEmblem2,
-  chartMarker2,
-  chartPennant2,
-  chartRoute2,
-  CHART_PENNANT2_FRAME_MS,
-  CHART_PENNANT2_FRAMES,
-  harbourChart2,
-  type ChartMarker2State,
-  type ChartPiece2,
-} from '../art/chart';
-import { type Picture2 } from '../art/town2/cells';
-import { dungeonSeal } from '../art/dungeonIcons';
-import { dungeonProp2, foeSize2, type PropPicture2 } from '../art/dungeonArt2';
-export {
-  BURROW_ERUPTION2_FRAMES,
-  BURROW_ERUPTION2_FRAME_MS,
-  BURROW_MOUND2_FRAMES,
-  POST_LANTERN2_FRAMES,
-  POST_LANTERN2_FRAME_MS,
-  SPORE_CLOUD2_FRAMES,
-  SPORE_CLOUD2_FRAME_MS,
-  burrowEruption2,
-  burrowMound2,
-  postLanternFrame2,
-  postLanternShines,
-  sporeCloud2,
-  type BurrowPiece2,
-  type PostLanternState,
-  FOE2_SPECIALS,
-  foeSpecial2,
-  foeSpecialSprite2,
-} from '../art/dungeonArt2';
-import * as markers2 from '../art/town2/markers';
-import {
-  townHighlight2,
-  TOWN_MARKER2_FRAMES,
-  TOWN_MARKER2_FRAME_MS,
-  type TownMarker2,
-  type TownMarker2Kind,
-} from '../art/town2/markers';
-import {
-  ROWBOAT_LANTERN_AT,
-  TOWN2_PIECE_FRAMES,
-  town2Facts,
-  town2Piece,
-  town2PieceFrame,
-} from '../art/town2/pieces';
+import { CHART2_H, CHART2_HOME, CHART2_LANDINGS, CHART2_W, chartRoute2 } from '../art/chart';
 import { DETAIL } from '../art/town2/raster';
 import type { TimeOfDay } from './daylight';
 import type { Townsfolk2 } from './figures2';
-import { cellPixels, palette2 } from './town2Paint';
+import { drawn, EMBER, INK, marker, pointer, ring, type MarkKind } from '../ink/marks';
+import { Seen, sheet, whenIn } from '../ink/ink';
+import {
+  chartBoatToken,
+  chartFlag,
+  chartPennantSign,
+  emblem,
+  seal,
+  type ChartState,
+} from '../ink/signs';
+import job from '../ink/job.json';
 import type { Point } from './tileMap';
-
-/* ----- Painting a stand-in ----- */
 
 const canPaint = (): boolean => typeof ImageData !== 'undefined' && typeof document !== 'undefined';
 
-/** A stand-in drawing on a canvas of its own, `DETAIL` dots an art pixel; null where nothing paints. */
-function painted(pic: Picture2, time: TimeOfDay): HTMLCanvasElement | null {
-  if (!canPaint()) return null;
-  const canvas = document.createElement('canvas');
-  canvas.width = pic.grid.w * DETAIL;
-  canvas.height = pic.grid.h * DETAIL;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  const data = cellPixels(pic, palette2(time));
-  ctx.putImageData(
-    new ImageData(data as Uint8ClampedArray<ArrayBuffer>, canvas.width, canvas.height),
-    0,
-    0,
-  );
-  return canvas;
-}
-
-/* ----- The harbour chart (lane B's, B15) ----- */
+/* ----- The harbour chart ----- */
 
 /** A piece of the chart painted: its canvas and the point of it that goes on its spot (art pixels). */
 export interface ChartPiece {
@@ -91,13 +33,13 @@ export interface ChartPiece {
   readonly anchor: Point;
 }
 
-/** Lane B's `harbourChart2()`, as this scene uses it: the map painted, its landings and home. */
+/** The map, its landings and home. */
 export interface HarbourChart {
   /** The map, `DETAIL` dots an art pixel; null where nothing paints (tests). */
   readonly canvas: HTMLCanvasElement | null;
   readonly width: number;
   readonly height: number;
-  /** Each landing's place on the map, by dungeon id (and `unknown_1`… for landings to come). */
+  /** Each landing's place on the map, by dungeon id (and `unknown_1`... for landings to come). */
   readonly landings: Readonly<Record<string, Point>>;
   /** The harbour, where the route starts. */
   readonly home: Point;
@@ -105,32 +47,47 @@ export interface HarbourChart {
 
 let chart: HarbourChart | null = null;
 
-/** The harbour chart: lane B's map, painted by day (it is drawn for day only), kept. */
+/** The harbour chart, kept. Its paper is painted on when its print is in. */
 export function harbourChart(): HarbourChart {
   if (chart && (chart.canvas || !canPaint())) return chart;
-  const art = harbourChart2();
+  let canvas: HTMLCanvasElement | null = null;
+  if (canPaint()) {
+    canvas = document.createElement('canvas');
+    canvas.width = CHART2_W * DETAIL;
+    canvas.height = CHART2_H * DETAIL;
+    const c = canvas.getContext('2d');
+    if (c) {
+      c.fillStyle = '#d9c493';
+      c.fillRect(0, 0, canvas.width, canvas.height);
+      const print = sheet('chart.webp');
+      whenIn([print], () => c.drawImage(print.now!, 0, 0, c.canvas.width, c.canvas.height));
+    }
+  }
   chart = {
-    canvas: painted(art.picture, 'day'),
-    width: art.width,
-    height: art.height,
-    landings: art.landings,
-    home: art.home,
+    canvas,
+    width: CHART2_W,
+    height: CHART2_H,
+    landings: CHART2_LANDINGS,
+    home: CHART2_HOME,
   };
   return chart;
 }
 
-const chartPieces = new Map<string, ChartPiece | null>();
-function chartPiece(key: string, make: () => ChartPiece2 | null): ChartPiece | null {
-  if (!chartPieces.has(key) || (!chartPieces.get(key) && canPaint())) {
-    const p = make();
-    const canvas = p ? painted(p.picture, 'day') : null;
-    chartPieces.set(key, p && canvas ? { canvas, anchor: p.anchor } : null);
-  }
-  return chartPieces.get(key)!;
-}
+/** A sign drawn once, `w` by `h` art pixels, its origin at the anchor. */
+const chartSign = (
+  key: string,
+  w: number,
+  h: number,
+  anchor: Point,
+  draw: (c: CanvasRenderingContext2D) => void,
+): ChartPiece | null =>
+  drawn(`chart ${key}`, w, h, anchor, (c) => {
+    c.translate(anchor.x, anchor.y);
+    draw(c);
+  });
 
 /** What the chart's marker is for each state a landing can be in, by lane A's states. */
-const MARKER_STATE: Readonly<Record<string, ChartMarker2State>> = {
+const MARKER_STATE: Readonly<Record<string, ChartState>> = {
   open: 'open',
   cleared: 'cleared',
   locked: 'locked',
@@ -141,25 +98,47 @@ const MARKER_STATE: Readonly<Record<string, ChartMarker2State>> = {
 /** A landing's marker for its state, or the ring round the one picked (`'selected'`). */
 export function chartMarker(state: string): ChartPiece | null {
   const s = MARKER_STATE[state];
-  return s ? chartPiece(`marker ${s}`, () => chartMarker2(s)) : null;
+  if (!s) return null;
+  return s === 'selected'
+    ? chartSign(s, 34, 34, { x: 17, y: 17 }, (c) => chartFlag(c, s))
+    : s === 'unknown'
+      ? chartSign(s, 16, 16, { x: 8, y: 8 }, (c) => chartFlag(c, s))
+      : chartSign(s, 20, 24, { x: 5, y: 20 }, (c) => chartFlag(c, s));
 }
 
-/** A dungeon's emblem beside its landing, flat ink while it is locked; null for one with none. */
+/** A dungeon's emblem beside its landing, flat while it is locked; null for one with none. */
 export function chartEmblem(id: string, silhouette = false): ChartPiece | null {
-  return chartPiece(`emblem ${id} ${silhouette}`, () => chartEmblem2(id, silhouette));
+  return Object.hasOwn(CHART2_LANDINGS, id) && !id.startsWith('unknown')
+    ? chartSign(`emblem ${id} ${silhouette}`, 24, 24, { x: 12, y: 12 }, (c) => {
+        emblem(c, id, 20, silhouette ? '#8a7350' : undefined);
+      })
+    : null;
 }
 
-/** The rowboat that rows along the route, facing the way it goes. */
+/** The rowboat that sails along the route, facing the way it goes. */
 export function chartBoat(facing: 'left' | 'right' = 'right'): ChartPiece | null {
-  return chartPiece(`boat ${facing}`, () => chartBoat2(facing));
+  return chartSign(`boat ${facing}`, 24, 24, { x: 12, y: 16 }, (c) => {
+    if (facing === 'left') c.scale(-1, 1);
+    chartBoatToken(c);
+  });
 }
 
 /** One dot of a route. */
 export function chartDot(): ChartPiece | null {
-  return chartPiece('dot', () => chartDot2());
+  return chartSign('dot', 6, 6, { x: 3, y: 3 }, (c) => {
+    for (const [r, f] of [
+      [2.1, INK],
+      [1.2, EMBER],
+    ] as const) {
+      c.fillStyle = f;
+      c.beginPath();
+      c.arc(0, 0, r, 0, 7);
+      c.fill();
+    }
+  });
 }
 
-/** The route's dots from home to a landing, as lane B lays them. */
+/** The route's dots from home to a landing. */
 export function chartRoute(from: Point, to: Point): Point[] {
   return chartRoute2(from, to);
 }
@@ -167,11 +146,11 @@ export function chartRoute(from: Point, to: Point): Point[] {
 /* ----- The town's markers and ring (lane B's, B15b) ----- */
 
 /** What a marker over a tappable thing says it is for. */
-export type MarkerKind = TownMarker2Kind;
+export type MarkerKind = MarkKind;
 
 /** How many frames a marker has, and how long each shows. */
-export const MARKER_FRAMES = TOWN_MARKER2_FRAMES;
-export const MARKER_FRAME_MS = TOWN_MARKER2_FRAME_MS;
+export const MARKER_FRAMES = 4;
+export const MARKER_FRAME_MS = 180;
 
 /** A marker or the ring painted: its canvas and the point of it that goes on its spot. */
 export interface TownMark {
@@ -179,83 +158,35 @@ export interface TownMark {
   readonly anchor: Point;
 }
 
-const marks = new Map<string, TownMark | null>();
-function townMark(key: string, make: () => TownMarker2, time: TimeOfDay): TownMark | null {
-  const k = `${key} ${time}`;
-  if (!marks.has(k) || (!marks.get(k) && canPaint())) {
-    const m = make();
-    const canvas = painted(m.picture, time);
-    marks.set(k, canvas ? { canvas, anchor: m.anchor } : null);
-  }
-  return marks.get(k)!;
-}
-
 /** How big a marker is: lane B's quiet one, or the larger one for across the square (B16). */
 export type MarkerSize = 'small' | 'large';
 
-/**
- * Lane B's markers as wave 16 has them: `townMarker2` with a third, optional
- * size (B16's first PR), and `townPointer2`, a chevron for the screen's edge.
- * Read through a local signature so this scene type-checks and runs whether
- * or not that PR is on `main`: before it, the size is ignored (a small
- * marker comes back) and there is no pointer (this scene draws its own).
- */
-const laneB = markers2 as unknown as {
-  townMarker2(kind: TownMarker2Kind, frame?: number, size?: MarkerSize): TownMarker2;
-  townPointer2?(direction: PointerDirection, frame?: number): TownMarker2;
-  TOWN_POINTER2_DIRECTIONS?: readonly string[];
-};
+/** Whether the chevrons point eight ways; and whether there is a larger marker. */
+export const diagonalPointersIn = (): boolean => true;
+export const largeMarkersIn = (): boolean => true;
 
-/**
- * Whether lane B's chevrons point eight ways (wave 17 adds the four
- * diagonals to `townPointer2`); else the pointer picks the nearest of four.
- */
-export function diagonalPointersIn(): boolean {
-  return laneB.TOWN_POINTER2_DIRECTIONS?.includes('up-left') === true;
-}
-
-/** Whether lane B's larger marker is in (else a `'large'` marker is the small one). */
-export function largeMarkersIn(): boolean {
-  return typeof laneB.townPointer2 === 'function';
-}
-
-/** A marker for something tappable in town, by kind, at a frame of its bob and a time of day. */
-export function townMarker(
+/** A marker for something tappable in town, by kind, at a frame of its bob. */
+export const townMarker = (
   kind: MarkerKind,
   frame: number,
-  time: TimeOfDay,
+  _time: TimeOfDay,
   size: MarkerSize = 'small',
-): TownMark | null {
-  const f = ((frame % MARKER_FRAMES) + MARKER_FRAMES) % MARKER_FRAMES;
-  return size === 'large'
-    ? townMark(`marker ${kind} ${f} large`, () => laneB.townMarker2(kind, f, 'large'), time)
-    : townMark(`marker ${kind} ${f}`, () => laneB.townMarker2(kind, f), time);
-}
+): TownMark | null => marker(kind, ((frame % 4) + 4) % 4, size);
 
 /** Which way the edge-of-screen pointer points: four ways, and the diagonals once lane B draws them. */
 export type PointerDirection =
   'left' | 'right' | 'up' | 'down' | 'up-left' | 'up-right' | 'down-left' | 'down-right';
 
-/** Lane B's edge-of-screen chevron (B16), or null before it is in (the scene draws a plain one). */
-export function townPointer(
+/** The arrow at the edge of the screen. */
+export const townPointer = (
   direction: PointerDirection,
   frame: number,
-  time: TimeOfDay,
-): TownMark | null {
-  const make = laneB.townPointer2;
-  if (!make) return null;
-  // A diagonal only where lane B draws one.
-  if (direction.includes('-') && !diagonalPointersIn()) return null;
-  const f = ((frame % MARKER_FRAMES) + MARKER_FRAMES) % MARKER_FRAMES;
-  return townMark(`pointer ${direction} ${f}`, () => make(direction, f), time);
-}
+  _time: TimeOfDay,
+): TownMark | null => pointer(direction, ((frame % 4) + 4) % 4);
 
 /** The ring round the thing a tap would use, `w` across, at a frame. */
-export function townRing(w: number, frame: number, time: TimeOfDay): TownMark | null {
-  const f = ((frame % MARKER_FRAMES) + MARKER_FRAMES) % MARKER_FRAMES;
-  const width = Math.max(16, Math.round(w));
-  return townMark(`ring ${width} ${f}`, () => townHighlight2(width, f), time);
-}
+export const townRing = (w: number, frame: number, _time: TimeOfDay): TownMark | null =>
+  ring(Math.max(16, Math.round(w)), ((frame % 4) + 4) % 4);
 
 /* ----- The ferryman, the boat's sign and its lantern (lane B's, B15b) ----- */
 
@@ -267,49 +198,46 @@ export interface StandInPiece {
   readonly id: string;
   /** Where its foot is, in town pixels: the middle of its foot on its base line. */
   readonly foot: Point;
-  /** Its picture at a time of day and, for one that stirs (the lantern's pennant), at `now` (ms). */
-  picture(time: TimeOfDay, now?: number): HTMLCanvasElement | null;
+  /** Its print at a time of day. */
+  picture(time: TimeOfDay, now?: number): Seen;
   readonly w: number;
   readonly h: number;
   /** The line it is sorted by among those standing. */
   readonly base: number;
   /** Its picture's top-left, from its foot. */
   readonly offset: Point;
+  /** How wide it is itself: the rest of its print is the shadow it throws, which is nothing to tap. */
+  readonly body: number;
 }
 
-const pieces = new Map<string, HTMLCanvasElement | null>();
+const pieces = new Map<string, Seen>();
 
-/** Which of lane B's frames a stirring piece shows at `now` (ms); 0 for one that keeps still, or no time. */
-export function pieceFrameAt(id: 'boat_sign' | 'boat_lantern', now?: number): number {
-  const loop = TOWN2_PIECE_FRAMES[id];
-  if (!loop || now === undefined || !Number.isFinite(now)) return 0;
-  return ((Math.floor(now / loop.frameMs) % loop.frames) + loop.frames) % loop.frames;
-}
-function placed(id: 'boat_sign' | 'boat_lantern', foot: Point, base: number): StandInPiece {
-  const facts = town2Facts(id);
+function placed(
+  id: 'boat_sign' | 'boat_lantern',
+  foot: Point,
+  base: number,
+  body?: number,
+): StandInPiece {
+  const [w, h, ax, ay] = job[id] as [number, number, number, number];
   return {
     id,
     foot,
-    w: facts.w,
-    h: facts.h,
+    w: w / DETAIL,
+    h: h / DETAIL,
     base,
-    offset: { x: facts.foot, y: facts.base },
-    picture: (time, now) => {
-      // Lane B's frames for a piece that stirs (B17c: the lantern's pennant), by the time passed in.
-      const frame = pieceFrameAt(id, now);
-      const key = `${id} ${time} ${frame}`;
-      if (!pieces.has(key) || (!pieces.get(key) && canPaint()))
-        pieces.set(
-          key,
-          painted((frame ? town2PieceFrame(id, frame) : town2Piece(id)).picture, time),
-        );
-      return pieces.get(key)!;
+    offset: { x: ax / DETAIL, y: ay / DETAIL },
+    body: body ?? w / DETAIL,
+    picture: (time) => {
+      const key = `${id} ${time}`;
+      let p = pieces.get(key);
+      if (!p) pieces.set(key, (p = new Seen(`job/${id}.${time}.webp`, w, h)));
+      return p;
     },
   };
 }
 
-/** Where the rowing boat's picture has its top-left (its placement, which lane B keeps). */
-const BOAT_TOP_LEFT: Point = { x: 452, y: 1468 };
+/** Where the foot of the rowing boat's bow lantern is. */
+const BOAT_LANTERN_AT: Point = { x: 566, y: 1491 };
 
 /**
  * The boat's sign, on the quay west of the ferryman, where it reads over the
@@ -319,53 +247,34 @@ export const BOAT_SIGN: StandInPiece = placed(
   'boat_sign',
   { x: 14 * 24 + 12, y: 59 * 24 + 22 },
   59 * 24 + 22,
+  44,
 );
 
 /** The lantern in the boat's bow: drawn right after the boat (it is in it). */
-export const BOAT_LANTERN: StandInPiece = placed(
-  'boat_lantern',
-  { x: BOAT_TOP_LEFT.x + ROWBOAT_LANTERN_AT.x, y: BOAT_TOP_LEFT.y + ROWBOAT_LANTERN_AT.y },
-  1523,
-);
+export const BOAT_LANTERN: StandInPiece = placed('boat_lantern', BOAT_LANTERN_AT, 1523);
 
 /* ----- The cave ----- */
 
-/** The Old Snapper's picture until lane B draws it: the giant crab's, by the art lane's id. */
-export function foeArtId(monster: string): string {
-  if (monster === 'old_snapper' && !foeSize2('old_snapper')) return 'giant_crab';
-  return monster;
-}
+/** Which drawing a creature is, by the rules' id for it. */
+export const foeArtId = (monster: string): string => monster;
 
-/** Lane B's ids for the Burrow's lantern on a post, burning and out (B20, batch 2). */
-export const LAMP_ART = { lit: 'post_lantern', out: 'post_lantern_out' } as const;
+/* ----- A dungeon's day on the chart ----- */
 
-/**
- * A lantern on a post as lane B draws it, burning or out. Its light is not
- * the picture's: the rules say how far it reaches (`light.ts`).
- */
-export const lampPicture = (lit: boolean): PropPicture2 | null =>
-  dungeonProp2(lit ? LAMP_ART.lit : LAMP_ART.out);
-
-/* ----- Dungeon replay (lane B's B17a): modifier and challenge icons, medals, the pennant ----- */
-
-export {
-  CHALLENGE_MEDAL_FRAME_MS,
-  CHALLENGE_MEDAL_FRAMES,
-  challengeIcon,
-  challengeMedal,
-  modifierIcon,
-} from '../art/dungeonIcons';
+export { modifierIcon } from '../art/dungeonIcons';
 
 /** How often the chart's pennant flutters a frame. */
-export const PENNANT_FRAME_MS = CHART_PENNANT2_FRAME_MS;
+export const PENNANT_FRAME_MS = 200;
 
 /** The chart's pennant for a landing with a modifier today, at a frame of its flutter. */
 export function chartPennant(frame = 0): ChartPiece | null {
-  const f = ((frame % CHART_PENNANT2_FRAMES) + CHART_PENNANT2_FRAMES) % CHART_PENNANT2_FRAMES;
-  return chartPiece(`pennant ${f}`, () => chartPennant2(f));
+  const f = ((frame % 4) + 4) % 4;
+  return chartSign(`pennant ${f}`, 22, 28, { x: 3, y: 25 }, (c) => chartPennantSign(c, f));
 }
 
-/** A dungeon's seal (lane B's `dungeonSeal`, B17a): bronze once cleared, gold with every challenge done. */
-export function chartSeal(id: string, tier: 'cleared' | 'all-challenges'): ChartPiece | null {
-  return chartPiece(`seal ${id} ${tier}`, () => dungeonSeal(id, tier));
+/** A dungeon's seal: bronze once cleared, or gold. */
+export function chartSeal(id: string, tier: 'cleared' | 'gold'): ChartPiece | null {
+  const gold = tier === 'gold';
+  return drawn(`seal ${id} ${tier}`, 32, gold ? 38 : 32, { x: 16, y: 16 }, (c) =>
+    seal(c, id, gold),
+  );
 }

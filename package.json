@@ -1,7 +1,7 @@
 {
   "name": "hearth-and-harbour",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,8 +12,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build",
-    "icons": "node scripts/make-icons.mjs"
+    "check": "npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build"
   },
   "devDependencies": {
     "@fontsource/alegreya": "^6.0.0",

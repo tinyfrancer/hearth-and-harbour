@@ -1,7 +1,6 @@
-import { FIGURE2_H } from '../art/character2';
 import { NAME_MAX_LENGTH, nameProblem } from '../core/state';
 import { button, h } from './dom';
-import { heroFigure } from './figure';
+import { heroFigure, MENU_FIGURE_H } from './figure';
 import { importPanel } from './importPanel';
 import { fullLook, lookPicker, type DrawnLook } from './look';
 import type { GameState } from '../core/state';
@@ -29,7 +28,7 @@ export function creatorScale(
   width = typeof innerWidth === 'number' ? innerWidth : 390,
 ): number {
   if (Math.min(width, 480) < 340) return 2;
-  return Math.max(3, Math.min(4, Math.floor((height * 0.36) / FIGURE2_H)));
+  return Math.max(3, Math.min(4, Math.floor((height * 0.36) / MENU_FIGURE_H)));
 }
 
 /** The first thing a new player sees: name and dress a character, or bring a save in. */
@@ -89,7 +88,7 @@ export function createScreen({ onCreate, onImport }: CreateScreenOptions): Creat
   return {
     el: h('main', { class: 'create' }, [
       h('header', { class: 'title' }, [
-        h('h1', { text: 'Hearth & Harbour' }),
+        h('h1', { text: 'Candle Coast: Hearth' }),
         h('p', { class: 'muted', text: 'A small town, a long road, and a house to fill.' }),
       ]),
       form,

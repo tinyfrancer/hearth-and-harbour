@@ -1,3 +1,4 @@
+import { listed } from '../core/achievements';
 import { collectable, collectionSources } from '../core/collection';
 import type { AchievementDef, Content } from '../core/content';
 import type { GameState } from '../core/state';
@@ -16,11 +17,11 @@ function foundCount(state: GameState, content: Content): { found: number; of: nu
   return { found: all.filter((id) => found.has(id)).length, of: all.length };
 }
 
-/** How many achievements are earned, of those the tables hold. */
+/** How many achievements are earned, of those there are to show. */
 function earnedCount(state: GameState, content: Content): { earned: number; of: number } {
-  const all = Object.keys(content.achievements ?? {});
+  const all = listed(state, content);
   const earned = new Set(state.achievements);
-  return { earned: all.filter((id) => earned.has(id)).length, of: all.length };
+  return { earned: all.filter((def) => earned.has(def.id)).length, of: all.length };
 }
 
 /**
@@ -193,7 +194,7 @@ function achievementRow(def: AchievementDef): { el: HTMLElement; set(earned: boo
 
 /** The achievements: earned and not, in table order, hidden ones veiled until earned. */
 export function achievementsView(state: GameState, content: Content, back: () => void): View {
-  const all = Object.values(content.achievements ?? {});
+  const all = listed(state, content);
   const total = h('span', { class: 'qty', attrs: { 'data-earned': '' } });
   const rows = all.map(achievementRow);
   const list = h(

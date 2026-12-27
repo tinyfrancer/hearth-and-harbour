@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-// The home-screen icons `npm run icons` writes, and what points at them.
+// The home-screen icons, drawn from `public/icons/favicon.svg`, and what points at them.
 // Tests run from the repository root.
 const file = (path: string): Buffer => readFileSync(resolve(process.cwd(), path));
 
@@ -21,7 +21,7 @@ describe('the home-screen icons', () => {
     expect(pngSize('public/icons/icon-maskable-192.png')).toEqual([192, 192]);
     expect(pngSize('public/icons/icon-maskable-512.png')).toEqual([512, 512]);
     expect(pngSize('public/icons/favicon-32.png')).toEqual([32, 32]);
-    expect(file('public/icons/favicon.svg').toString()).toMatch(/^<svg [^>]*viewBox="0 0 36 36"/);
+    expect(file('public/icons/favicon.svg').toString()).toMatch(/^<svg [^>]*viewBox="0 0 64 64"/);
   });
 
   it('are named in the manifest for each purpose, every file there', () => {
@@ -38,7 +38,7 @@ describe('the home-screen icons', () => {
       const [w, h] = pngSize(`public${icon.src}`);
       expect(`${w}x${h}`).toBe(icon.sizes);
     }
-    // The maskable art is its own file: the plain one's ship would be cut by a launcher's mask.
+    // The maskable art is its own file: the plain one's hearth would be cut by a launcher's mask.
     expect(
       manifest.icons.filter((i) => i.purpose === 'maskable').every((i) => /maskable/.test(i.src)),
     ).toBe(true);

@@ -1,19 +1,6 @@
-import {
-  ACTIVITY2_IDS,
-  FIGURE2_H,
-  FIGURE2_W,
-  IDLE2_FRAMES,
-  activityFrameMs2,
-  activityFrames2,
-  activityHitFrame2,
-  activityProp2,
-  characterActivity2,
-  characterActivityPicture2,
-  characterIdle2,
-  characterIdlePicture2,
-} from '../art/character2';
-import { DAY2 } from '../art/town2/ramps';
-import { menuDetail, spriteCanvas } from '../art/town2/raster';
+import { heroArt, isBow, POSE, type PoseSet } from '../ink/hero';
+import { INK_DOTS, ready, sheet, whenIn, type InkArt } from '../ink/ink';
+import jobs from '../ink/job.json';
 import { actionDuration } from '../core/actions';
 import { PLAYER_ATTACK_MS, monsterDef, playerCombat } from '../core/combat';
 import type { Content } from '../core/content';
@@ -42,6 +29,31 @@ export interface Doing {
 }
 
 const RESTING: Doing = { activity: null, fraction: null, durationMs: null };
+
+/** Every loop there is, how long each of its frames shows, and the frame where the work lands. */
+const LOOPS: Readonly<Record<string, readonly [frameMs: number, lands: number | null]>> = {
+  woodcutting: [190, 2],
+  fishing: [420, 0],
+  mining: [190, 2],
+  foraging: [260, 2],
+  cooking: [240, 1],
+  smithing: [170, 2],
+  crafting: [240, 1],
+  fletching: [210, 2],
+  alchemy: [300, 2],
+  thieving: [280, 2],
+  dungeon: [320, 2],
+  melee: [120, 2],
+  ranged: [140, 2],
+  defence: [120, 2],
+  vitality: [420, null],
+};
+const FRAMES = 4;
+export const ACTIVITY2_IDS: readonly string[] = Object.keys(LOOPS);
+export const activityFrames2 = (activity: string): number =>
+  Object.hasOwn(LOOPS, activity) ? FRAMES : 0;
+export const activityHitFrame2 = (activity: string): number | null => LOOPS[activity]?.[1] ?? null;
+export const activityFrameMs2 = (activity: string): number => LOOPS[activity]?.[0] ?? 200;
 
 /** Lane B's loop for a dungeon run idle (the boat rowed out and back), used when the art has it. */
 export const IDLE_DUNGEON_ACTIVITY = 'dungeon';
@@ -125,43 +137,59 @@ export function workFrame(doing: Doing, ms: number, still = false): number {
   return Math.floor(Math.max(ms, 0) / frameMs) % n;
 }
 
-/** The stage's size in art pixels and where the hero's anchor stands on it. */
-interface Stage {
-  w: number;
-  h: number;
-  /** The hero canvas's top-left on the stage. */
-  heroX: number;
-  heroY: number;
+/** Which set of poses a loop is printed as. */
+function posesOf(activity: string | null): PoseSet {
+  if (!activity || activity === 'vitality') return 'menuIdle';
+  if (activity === 'ranged') return 'menuShoot';
+  if (activity === 'melee' || activity === 'defence') return 'menuStrike';
+  return activity in POSE ? (activity as PoseSet) : 'menuIdle';
 }
 
-/** The hero's anchor on its 56 x 72 canvas: the middle of the soles. */
-const ANCHOR = { x: 28, y: 70 };
-
-let stageSize: Stage | null = null;
-
-/**
- * One stage for every loop, so the canvas never changes size when the work
- * does: the hero's canvas and every prop where the art stands it, together.
- */
-function stage(): Stage {
-  if (stageSize) return stageSize;
-  let x0 = 0;
-  let x1 = FIGURE2_W;
-  let y0 = 0;
-  let y1 = FIGURE2_H;
-  for (const id of ACTIVITY2_IDS) {
-    const prop = activityProp2(id);
-    if (!prop) continue;
-    const left = ANCHOR.x + prop.at.x - prop.foot.x;
-    const top = ANCHOR.y + prop.at.y - prop.foot.y;
-    x0 = Math.min(x0, left);
-    x1 = Math.max(x1, left + prop.picture.grid.w);
-    y0 = Math.min(y0, top);
-    y1 = Math.max(y1, top + prop.picture.grid.h);
-  }
-  stageSize = { w: x1 - x0, h: y1 - y0, heroX: -x0, heroY: -y0 };
-  return stageSize;
+/** What the work is done on: its print's size and the middle of his soles on it, in dots. */
+type Job = readonly [number, number, number, number];
+const JOBS = jobs as unknown as Readonly<Record<string, Job>>;
+/** What a kind of work is done on, the hero's soles at `at`, in art pixels: nothing for work with none. */
+export function jobArt(id: string, at: { ax: number; ay: number }): InkArt[] {
+  const job = JOBS[id];
+  if (!job) return [];
+  const s = sheet(`job/${id}.day.webp`);
+  return [
+    {
+      needs: [s],
+      draw(c, k) {
+        const d = k / INK_DOTS;
+        c.drawImage(s.now!, at.ax * k - job[2] * d, at.ay * k - job[3] * d, job[0] * d, job[1] * d);
+      },
+    },
+  ];
 }
+/** Those he reaches down into, drawn over him. */
+const IN_FRONT = new Set(['cooking', 'thieving']);
+
+/** How far a loop reaches from the middle of his soles, left and right, in art pixels. */
+const REACH: Readonly<Record<string, readonly [number, number]>> = {
+  resting: [28, 40],
+  woodcutting: [44, 74],
+  fishing: [27, 92],
+  mining: [43, 82],
+  foraging: [27, 74],
+  cooking: [27, 54],
+  smithing: [33, 66],
+  crafting: [27, 58],
+  fletching: [27, 62],
+  alchemy: [27, 58],
+  thieving: [28, 66],
+  dungeon: [74, 84],
+  melee: [44, 62],
+  defence: [44, 62],
+  ranged: [38, 50],
+  vitality: [28, 40],
+};
+/** Every stage is this tall, in art pixels, his soles this far down it, so he stands on one line whatever he does. */
+export const STAGE_H = 92;
+const SOLES = 74;
+/** One stage's width where it does not change with the work: the widest but the boat, whose ends are cut. */
+const WIDE: readonly [number, number] = [48, 86];
 
 const ratio = (): number =>
   typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
@@ -176,74 +204,16 @@ export interface WorkStage {
   show(state: GameState, ms: number): void;
 }
 
-/** Art pixels trimmed off a stage's left and top: the air the figure's canvas keeps round him. */
+/** Art pixels trimmed off a stage's left and top. */
 export interface Trim {
   left?: number;
   top?: number;
 }
 
-/** Air kept either side of what is drawn, in art pixels, when a stage is fitted to the work. */
-const FIT_AIR = 1;
-
-/** Columns of a picture with anything drawn in them, first and last; null when it is empty. */
-function drawnColumns(grid: {
-  w: number;
-  h: number;
-  d: ArrayLike<number>;
-}): [number, number] | null {
-  let first = grid.w;
-  let last = -1;
-  for (let y = 0; y < grid.h; y += 1) {
-    const row = y * grid.w;
-    for (let x = 0; x < first; x += 1) if (grid.d[row + x]) first = x;
-    for (let x = grid.w - 1; x > last; x -= 1) if (grid.d[row + x]) last = x;
-  }
-  return last < 0 ? null : [first, last];
-}
-
-const fitted = new Map<string, { x0: number; x1: number }>();
-
 /**
- * The columns a loop uses, from the hero's canvas's left: every frame of it
- * in this look and gear, and what the work is done on, with a pixel of air
- * either side. Read off the pictures themselves (the art's data, not a
- * canvas), once for each loop, look and outfit.
- */
-export function workColumns(
-  activity: string | null,
-  look: Parameters<typeof characterIdlePicture2>[0],
-  worn: readonly string[],
-  withProp: boolean,
-): { x0: number; x1: number } {
-  const key = JSON.stringify([activity, look, worn, withProp]);
-  const kept = fitted.get(key);
-  if (kept) return kept;
-  let x0 = FIGURE2_W;
-  let x1 = 0;
-  const take = (cols: [number, number] | null, at = 0): void => {
-    if (!cols) return;
-    x0 = Math.min(x0, at + cols[0]);
-    x1 = Math.max(x1, at + cols[1] + 1);
-  };
-  const frames = activity ? activityFrames2(activity) : IDLE2_FRAMES;
-  for (let f = 0; f < Math.max(1, frames); f += 1) {
-    const pic = activity
-      ? characterActivityPicture2(look, worn, activity, f)
-      : characterIdlePicture2(look, worn, f);
-    take(drawnColumns(pic.grid));
-  }
-  const prop = withProp && activity ? activityProp2(activity) : null;
-  if (prop) take(drawnColumns(prop.picture.grid), ANCHOR.x + prop.at.x - prop.foot.x);
-  const box = x1 > x0 ? { x0: x0 - FIT_AIR, x1: x1 + FIT_AIR } : { x0: 0, x1: FIGURE2_W };
-  fitted.set(key, box);
-  return box;
-}
-
-/**
- * The hero at work, `cssScale` CSS pixels to an art pixel (rounded to whole
- * device pixels, so every art pixel is a crisp square), with what the work is
- * done on (`withProp`) or alone (the fight, where the foe is the other side),
- * less any `trim` of empty air for a tight place such as the strip.
+ * The hero at work, `cssScale` CSS pixels to an art pixel, with what the work
+ * is done on (`withProp`) or alone (the fight, where the foe is the other
+ * side). With `fit`, as wide as the work needs and no wider.
  */
 export function workStage(
   content: Content,
@@ -254,37 +224,18 @@ export function workStage(
 ): WorkStage {
   const dpr = ratio();
   const scale = deviceScale(cssScale, dpr);
-  const detail = menuDetail(scale);
-  const whole = withProp ? stage() : { w: FIGURE2_W, h: FIGURE2_H, heroX: 0, heroY: 0 };
-  const left = trim.left ?? 0;
   const top = trim.top ?? 0;
-  const box = {
-    w: whole.w - left,
-    h: whole.h - top,
-    heroX: whole.heroX - left,
-    heroY: whole.heroY - top,
-  };
+  let reach: readonly [number, number] = withProp ? WIDE : REACH.melee!;
   const canvas = document.createElement('canvas');
-  canvas.className = 'pixel-art work-stage';
+  canvas.className = 'work-stage';
   canvas.setAttribute('role', 'img');
   const size = (): void => {
-    canvas.width = box.w * scale;
-    canvas.height = box.h * scale;
+    canvas.width = Math.round((reach[0] + reach[1]) * scale);
+    canvas.height = Math.round((STAGE_H - top) * scale);
     canvas.style.width = `${canvas.width / dpr}px`;
     canvas.style.height = `${canvas.height / dpr}px`;
   };
   size();
-  /**
-   * Fitted to the work (the strip): as wide as this loop and its prop need,
-   * so no other loop's prop leaves air beside him; as tall as every loop, so
-   * he stands on the same line whatever he does.
-   */
-  const fitTo = (doing: Doing, state: GameState): void => {
-    const cols = workColumns(doing.activity, fullLook(state.look), wornItemIds(state), withProp);
-    box.w = cols.x1 - cols.x0;
-    box.heroX = -cols.x0;
-    if (canvas.width !== box.w * scale) size();
-  };
   // jsdom has no pixels; what is shown is written on the canvas for the tests.
   const ctx = typeof ImageData === 'undefined' ? null : canvas.getContext('2d');
   let shownKey = '';
@@ -292,29 +243,50 @@ export function workStage(
 
   const draw = (state: GameState, doing: Doing, frame: number): void => {
     draws += 1;
+    const mine = draws;
     canvas.dataset.activity = doing.activity ?? 'resting';
     canvas.dataset.frame = String(frame);
     canvas.dataset.draws = String(draws);
     canvas.setAttribute('aria-label', doing.activity ? 'Your character at work' : 'Your character');
+    const wants = fit ? (REACH[doing.activity ?? 'resting'] ?? WIDE) : reach;
+    if (wants !== reach) {
+      reach = wants;
+      size();
+    }
     if (!ctx) return;
-    const look = fullLook(state.look);
+    const poses = posesOf(doing.activity);
     const worn = wornItemIds(state);
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const prop = withProp && doing.activity ? activityProp2(doing.activity) : null;
-    const propAt = (): void => {
-      if (!prop) return;
-      const x = box.heroX + ANCHOR.x + prop.at.x - prop.foot.x;
-      const y = box.heroY + ANCHOR.y + prop.at.y - prop.foot.y;
-      const art = spriteCanvas(`work prop ${doing.activity}`, prop.picture, DAY2, detail);
-      const { w, h } = prop.picture.grid;
-      ctx.drawImage(art, x * scale, y * scale, w * scale, h * scale);
+    // Shooting with no bow of his own, he borrows one.
+    const wears =
+      poses === 'menuShoot' && !worn.some(isBow)
+        ? ['pine_shortbow', ...worn]
+        : poses === 'menuStrike'
+          ? worn.filter((id) => !isBow(id))
+          : worn;
+    const at = { ax: reach[0], ay: SOLES - top };
+    const layers: InkArt[] = [];
+    const prop = (id: string): void => void layers.push(...jobArt(id, at));
+    const work = withProp ? doing.activity : null;
+    if (work && !IN_FRONT.has(work)) prop(work);
+    layers.push(
+      heroArt(fullLook(state.look), wears, poses, 9, frame, { ...at, shade: work !== 'dungeon' }),
+    );
+    if (work && IN_FRONT.has(work)) prop(work);
+    if (work === 'dungeon') prop('dungeon_front');
+    const needs = layers.flatMap((l) => l.needs);
+    const show = (): void => {
+      if (mine !== draws) return;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      for (const l of layers) l.draw(ctx, scale, 'day');
     };
-    if (prop && !prop.front) propAt();
-    const hero = doing.activity
-      ? characterActivity2(look, worn, 'day', doing.activity, frame, [], detail)
-      : characterIdle2(look, worn, 'day', frame % IDLE2_FRAMES, detail);
-    ctx.drawImage(hero, box.heroX * scale, box.heroY * scale, FIGURE2_W * scale, FIGURE2_H * scale);
-    if (prop?.front) propAt();
+    if (ready(needs)) show();
+    else
+      whenIn(needs, () => {
+        // Drawn again at whatever frame it is on by then.
+        shownKey = '';
+      });
   };
 
   return {
@@ -327,7 +299,6 @@ export function workStage(
       const key = JSON.stringify([doing.activity, frame, state.look, wornItemIds(state)]);
       if (key === shownKey) return;
       shownKey = key;
-      if (fit) fitTo(doing, state);
       draw(state, doing, frame);
     },
   };

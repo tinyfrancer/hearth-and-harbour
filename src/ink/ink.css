@@ -1,0 +1,111 @@
+/* The ink prints on the page. */
+.portrait2-art {
+  width: 100%;
+  height: 100%;
+}
+.portrait2-art > img,
+.portrait2-art > canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.portrait.mini {
+  width: 56px;
+  height: 56px;
+}
+.portrait {
+  border-radius: 50%;
+}
+.ink-icon {
+  display: block;
+  max-width: none;
+}
+.tab .tab-icon {
+  filter: grayscale(0.75) brightness(0.78);
+}
+.tab[aria-current='page'] .tab-icon {
+  filter: none;
+}
+.hero-figure {
+  display: block;
+  transform-origin: 50% 95%;
+  animation: breathe 2.6s ease-in-out infinite;
+}
+@keyframes breathe {
+  50% {
+    transform: scale(1.006, 0.988);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-figure {
+    animation: none;
+  }
+}
+.gallery-wall {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.gallery-wall.faces > * {
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+/* The dark round a cave's prints. */
+.dungeon {
+  --backdrop: #091226;
+}
+
+/* The coast's lettering, as its other game has it. */
+@font-face {
+  font-family: 'Grenze Gotisch';
+  font-style: normal;
+  font-weight: 700 800;
+  font-display: swap;
+  src: url('./fonts/grenze-gotisch.woff2') format('woff2');
+}
+:root {
+  --head: 'Grenze Gotisch', 'Alegreya', Georgia, serif;
+}
+h1,
+h2 {
+  font-family: var(--head);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+h1 {
+  font-size: 30px;
+}
+h2 {
+  font-size: 24px;
+  line-height: 1.05;
+}
+
+/* The fight face to face: the foe's disc beside the hero, never over the frame. */
+.duel {
+  gap: 4px;
+}
+.duel-hero {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.duel .portrait {
+  flex: 0 0 auto;
+  width: 118px;
+  height: 118px;
+  margin-bottom: 14px;
+}
+
+/* A trip under way: the room the hero is in, as wide as the card. */
+.trip-stage {
+  display: block;
+  width: 100%;
+  max-width: 640px;
+  height: 195px;
+  margin: 0 auto;
+  border: 2px solid var(--key);
+  border-radius: var(--round);
+  background: var(--night);
+}

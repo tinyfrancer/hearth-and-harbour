@@ -7,15 +7,13 @@ import { dungeonName } from '../../src/core/dungeons';
 import { foeDrops } from '../../src/core/run';
 import { itemTier, tierOf } from '../../src/core/tiers';
 import { equip } from '../../src/core/equipment';
-import { effectWords, idleModifier, isKind } from '../../src/core/progress';
+import { effectWords } from '../../src/core/progress';
 import { newGame, type GameState } from '../../src/core/state';
 import { MAX_LEVEL, xpForLevel } from '../../src/core/xp';
 import { CONTENT } from '../../src/data';
 import { PORTRAIT2_IDS } from '../../src/art/portraits2';
-import { ITEM_LAYERS2 } from '../../src/art/character2';
 import { ITEM_ICON_IDS } from '../../src/art/icons';
-import { foeKind } from '../../src/scene/foes';
-import { DUNGEON_PLANS } from '../../src/scene/plans';
+import HERO_ITEMS from '../../src/ink/hero-items.json';
 
 // Fixed in docs/lanes.md (wave 6): the dungeon drops them, and art draws them, by these ids.
 const GROTTO_LOOT = [
@@ -480,21 +478,7 @@ describe('the content tables', () => {
       [38, 38, 77, 55, 15, 2200],
       [44, 225, 88, 72, 26, 2800],
     ]);
-    // Its days, and its challenges' ids, kept in saves from now on.
-    expect(burrow.modifiers).toEqual([
-      'thick_caps',
-      'fierce_brambles',
-      'swift_hounds',
-      'short_rations',
-      'deep_gloom',
-    ]);
-    expect(burrow.challenges!.map((c) => c.id)).toEqual([
-      'thistlewood_burrow.swift',
-      'thistlewood_burrow.nearly_unhurt',
-      'thistlewood_burrow.no_food',
-      'thistlewood_burrow.king_in_the_dark',
-    ]);
-    // Wave 20: lane C's idle rooms, room by room (src/scene/burrow.ts), checked against the plan below.
+    // Who is met in each room, one after another.
     expect(burrow.idle!.rooms.map((room) => room.foes.length)).toEqual([3, 4, 5, 4, 5]);
     for (const foe of burrow.cast!) {
       expect(CONTENT.monsters![foe.id], foe.id).toBeUndefined();
@@ -505,137 +489,53 @@ describe('the content tables', () => {
     expect(levels).toEqual([...levels].sort((a, b) => a - b));
   });
 
-  // S16: the day's modifiers and the challenges.
-  it('draws every dungeon’s days from modifiers the tables hold, each used, kind for the cave and a trade elsewhere', () => {
+  // What a day can do: every one kind, as a hero away on trips cannot answer a hard one.
+  it('draws every dungeon’s days from modifiers the tables hold, each used, none of them harder', () => {
     const modifiers = Object.values(CONTENT.modifiers!);
-    expect(modifiers.length).toBeGreaterThanOrEqual(6);
-    expect(modifiers.length).toBeLessThanOrEqual(12);
-    const drawn = new Set<string>();
-    for (const dungeon of Object.values(CONTENT.dungeons!)) {
-      for (const id of dungeon.modifiers ?? []) {
-        expect(CONTENT.modifiers![id], `${dungeon.id} draws ${id}`).toBeDefined();
-        drawn.add(id);
-      }
-      if (dungeon.comingSoon && !dungeon.cast)
-        expect(dungeon.modifiers, dungeon.id).toBeUndefined();
-    }
-    for (const modifier of modifiers) {
-      expect(drawn.has(modifier.id), `${modifier.id} is drawn somewhere`).toBe(true);
-      expect(modifier.text, modifier.id).toMatch(/^[A-Z].*[.!]$/);
-      expect(effectWords(modifier.effects).length, modifier.id).toBeGreaterThan(0);
-      const { effects } = modifier;
-      const pays = (effects.loot ?? 1) > 1 || (effects.coins ?? 1) > 1 || (effects.xp ?? 1) > 1;
-      expect(Boolean(modifier.kind), modifier.id).toBe(isKind(effects));
-      // A hero sent through idle takes a kind day as it comes and plays a trade day plain.
-      expect(idleModifier(CONTENT, modifier.id), modifier.id).toBe(
-        modifier.kind ? modifier.id : null,
-      );
-      if (!modifier.kind) {
-        expect(pays, `${modifier.id} pays for its trouble`).toBe(true);
-        // No day takes away what the dungeon is balanced on (wave 18: No Rations could not be
-        // cleared): food may go less far, never be forbidden.
-        expect(effects.noFood, modifier.id).toBeUndefined();
-        // Gentle numbers (wave 18): a trade is at most a quarter harder or richer in any one way.
-        for (const value of [
-          effects.foeHealth,
-          effects.foeDamage,
-          effects.foeSpeed,
-          effects.heroDamage,
-          effects.foodHeals,
-          effects.tideFaster,
-          effects.loot,
-          effects.coins,
-          effects.xp,
-        ]) {
-          if (value !== undefined)
-            expect(Math.abs(value - 1), modifier.id).toBeLessThanOrEqual(0.25 + 1e-9);
-        }
-      }
-      // And a kind one no more than half again.
-      for (const value of [effects.foeSpeed, effects.loot, effects.coins, effects.xp]) {
-        if (value !== undefined) expect(Math.abs(value - 1), modifier.id).toBeLessThanOrEqual(0.5);
-      }
-    }
-    // The tide is the grotto's own: only a dungeon with one draws a day that hurries it.
-    for (const dungeon of Object.values(CONTENT.dungeons!)) {
-      for (const id of dungeon.modifiers ?? []) {
-        if (CONTENT.modifiers![id]!.effects.tideFaster)
-          expect(dungeon.id, id).toBe('brinebeards_grotto');
+    const drawn = new Set(
+      Object.values(CONTENT.dungeons!).flatMap((dungeon) => dungeon.modifiers ?? []),
+    );
+    expect([...drawn].sort()).toEqual(modifiers.map((modifier) => modifier.id).sort());
+    for (const { id, text, effects } of modifiers) {
+      expect(text, id).toMatch(/^[A-Z].*[.!]$/);
+      expect(effectWords(effects).length, id).toBeGreaterThan(0);
+      expect(effects.foeSpeed ?? 1, id).toBeLessThanOrEqual(1);
+      for (const more of [effects.loot ?? 1, effects.coins ?? 1]) {
+        expect(more, id).toBeGreaterThanOrEqual(1);
+        expect(more, id).toBeLessThanOrEqual(1.5);
       }
     }
   });
 
-  it('gives each built dungeon three or four challenges, paid in things the tables hold', () => {
-    const ids = new Set<string>();
+  // How a trip goes (src/core/idleRun.ts): the rooms of the dungeons as they were
+  // played by hand, everyone in them met once, each room with a picture of its own.
+  it('sends the hero through each built dungeon’s own cast, everyone met, at a walk', () => {
     for (const dungeon of Object.values(CONTENT.dungeons!)) {
-      if (dungeon.comingSoon && !dungeon.cast) {
-        expect(dungeon.challenges, dungeon.id).toBeUndefined();
-        continue;
-      }
-      const challenges = dungeon.challenges ?? [];
-      expect(challenges.length, dungeon.id).toBeGreaterThanOrEqual(3);
-      expect(challenges.length, dungeon.id).toBeLessThanOrEqual(4);
-      for (const challenge of challenges) {
-        expect(ids.has(challenge.id), challenge.id).toBe(false);
-        ids.add(challenge.id);
-        expect(challenge.id.startsWith(`${dungeon.id}.`), challenge.id).toBe(true);
-        expect(challenge.text, challenge.id).toMatch(/^[A-Z].*\.$/);
-        for (const { item, qty } of challenge.reward.items ?? []) {
-          expect(CONTENT.items[item], `${challenge.id} pays ${item}`).toBeDefined();
-          expect(Number.isInteger(qty) && qty > 0, challenge.id).toBe(true);
-        }
-        if (challenge.rule.kind === 'withModifier' && challenge.rule.id) {
-          expect(dungeon.modifiers, challenge.id).toContain(challenge.rule.id);
-        }
-      }
-    }
-  });
-
-  // S16: how a dungeon is run idle (src/core/idleRun.ts). Its rooms are the
-  // scene's own cast, so who is met idle is who is met by hand: every foe the
-  // scene places (src/scene/plans.ts), and those a boss calls in, once each.
-  it('runs each built dungeon idle on the scene’s own cast, at a walk, keeping a share and never the rarest', () => {
-    for (const dungeon of Object.values(CONTENT.dungeons!)) {
-      // A placeholder landing has no rooms; a designed one waiting to open (the burrow, wave
-      // 20) has them already, held to its plan like any other (`startIdleRun` refuses it).
       if (dungeon.comingSoon && !dungeon.cast) {
         expect(dungeon.idle, dungeon.id).toBeUndefined();
         continue;
       }
       const idle = dungeon.idle!;
       expect(idle, dungeon.id).toBeDefined();
-      const cast = new Set(dungeon.cast!.map((foe) => foe.id));
+      const cast = dungeon.cast!.map((foe) => foe.id);
       for (const room of idle.rooms) {
         expect(room.foes.length, dungeon.id).toBeGreaterThan(0);
-        for (const id of room.foes) expect(cast.has(id), `${dungeon.id} ${id}`).toBe(true);
+        for (const id of room.foes) expect(cast, `${dungeon.id} ${id}`).toContain(id);
         expect(Number.isInteger(room.walkMs) && room.walkMs >= 1000, dungeon.id).toBe(true);
+        expect(room.look, dungeon.id).toMatch(/^[a-z_]+$/);
       }
+      const met = new Set(idle.rooms.flatMap((room) => room.foes));
+      expect([...met].sort(), dungeon.id).toEqual([...cast].sort());
+      // The boss is last of the cast, and waits in the last room.
+      expect(idle.rooms.at(-1)!.foes, dungeon.id).toContain(cast.at(-1));
       expect(idle.tripMs, dungeon.id).toBeGreaterThanOrEqual(30_000);
-      expect(idle.lootPercent, dungeon.id).toBeGreaterThan(0);
-      expect(idle.lootPercent, dungeon.id).toBeLessThan(100);
-      for (const item of idle.activeOnly ?? []) expect(dungeon.loot, dungeon.id).toContain(item);
-      const tally = (ids: string[]): Record<string, number> =>
-        ids.reduce<Record<string, number>>((all, id) => ({ ...all, [id]: (all[id] ?? 0) + 1 }), {});
-      const plan = DUNGEON_PLANS[dungeon.id]!;
-      const placed = Object.values(plan.foes ?? {}).flatMap((foes) =>
-        foes.map((foe) => foe.monster),
-      );
-      // Those a boss calls, in every phase (the burrow's king calls more as he goes: `more`).
-      const called = placed.flatMap((id) => {
-        const boss = foeKind(id).boss;
-        return [...(boss?.calls ? [boss.calls] : []), ...(boss?.more ?? [])].flatMap((call) =>
-          Array.from({ length: call.count }, () => call.monster),
-        );
-      });
-      expect(tally(idle.rooms.flatMap((room) => [...room.foes])), dungeon.id).toEqual(
-        tally([...placed, ...called]),
-      );
+      // Nothing on its list is out of a trip's reach: someone met drops it, or the first clear pays it.
+      const given = new Set([
+        ...dungeon.cast!.flatMap(foeDrops),
+        ...(dungeon.firstClear ?? []).map(({ item }) => item),
+      ]);
+      for (const item of dungeon.loot) expect(given.has(item), `${dungeon.id} ${item}`).toBe(true);
     }
-    // The grotto's rarest things are only found by hand (docs/design.md, open question 2).
-    expect(CONTENT.dungeons!.brinebeards_grotto!.idle!.activeOnly).toEqual([
-      'brinebeards_anchor',
-      'ships_figurehead',
-    ]);
   });
 
   it('opens the cave from the start at level 1, and the grotto by advice alone', () => {
@@ -699,19 +599,15 @@ describe('the content tables', () => {
   });
 
   // Wave 20: a dungeon is charted only once it can be played in full in the menus too: rooms to
-  // run idle, a face for everyone in its cast, an icon for everything it gives up, and its first
-  // clear's and challenges' things among them.
-  it('gives every charted dungeon idle rooms, faces and icons', () => {
+  // go through, a face for everyone in its cast, and an icon for everything it gives up, its first
+  // clear's things among them.
+  it('gives every charted dungeon rooms, faces and icons', () => {
     const charted = Object.values(CONTENT.dungeons!).filter((dungeon) => !dungeon.comingSoon);
     expect(charted.map((dungeon) => dungeon.id)).toContain('thistlewood_burrow');
     for (const dungeon of charted) {
       expect(dungeon.idle?.rooms.length ?? 0, dungeon.id).toBeGreaterThan(0);
       for (const foe of dungeon.cast ?? []) expect(PORTRAIT2_IDS, foe.id).toContain(foe.id);
-      const things = [
-        ...dungeon.loot,
-        ...(dungeon.firstClear ?? []).map((reward) => reward.item),
-        ...(dungeon.challenges ?? []).flatMap((c) => (c.reward.items ?? []).map((r) => r.item)),
-      ];
+      const things = [...dungeon.loot, ...(dungeon.firstClear ?? []).map((reward) => reward.item)];
       for (const item of things) expect(ITEM_ICON_IDS, `${dungeon.id} ${item}`).toContain(item);
     }
   });
@@ -818,7 +714,6 @@ describe('the content tables', () => {
       }
       if (
         rule.kind === 'cleared' ||
-        rule.kind === 'challenges' ||
         rule.kind === 'underModifiers' ||
         (rule.kind === 'idleRuns' && rule.dungeon)
       ) {
@@ -830,7 +725,7 @@ describe('the content tables', () => {
       if (rule.kind === 'collected') {
         expect(rule.count, def.id).toBeLessThanOrEqual(collectable(CONTENT).length);
       }
-      // Nobody has one at the start.
+      // Nobody has one at the start (and one from the past never again).
       expect(meets(newGame('Cody', 0), rule, CONTENT), def.id).toBe(false);
     }
   });
@@ -1062,6 +957,7 @@ describe('tier 2', () => {
 // art's door and every wearable a figure layer, so a new row waits for its
 // art, not the other way round.
 describe('art for every row', () => {
+  const WORN = new Set(Object.keys(HERO_ITEMS));
   it('has an icon for every item and a figure layer for every wearable', () => {
     // What only a landing still to come gives can wait for that dungeon's art pass.
     const charted = new Set(
@@ -1075,7 +971,9 @@ describe('art for every row', () => {
     for (const item of Object.values(CONTENT.items)) {
       if (!charted.has(item.id)) continue;
       expect(ITEM_ICON_IDS, `${item.id} has an icon`).toContain(item.id);
-      if (item.equip) expect(ITEM_LAYERS2[item.id], `${item.id} has a layer`).toBeDefined();
+      // Arrows are drawn in the quiver, the same for all.
+      if (item.equip && item.equip.slot !== 'ammo')
+        expect(WORN.has(item.id), `${item.id} is drawn on the hero`).toBe(true);
     }
   });
 });

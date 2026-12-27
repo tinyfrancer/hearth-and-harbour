@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CONTENT } from '../../src/data';
 import { advance, startAction } from '../../src/core/actions';
 import { catchUp } from '../../src/core/away';
 import {
@@ -186,12 +187,12 @@ describe('hit points between fights', () => {
   });
 });
 
-describe('a dungeon run', () => {
+describe('a dungeon run left part way', () => {
   it('brings its hit points home when it says what they were', () => {
-    expect(settleRun(newGame('Cody', 1), { hp: 7 }).health).toEqual({ hp: 7, regenMs: 0 });
-    expect(settleRun(hurtAt(5), {}).health).toEqual({ hp: 5, regenMs: 0 });
-    expect(settleRun(hurtAt(5), { hp: 25 }).health).toBeNull();
+    expect(settleRun(newGame('Cody', 1), { hp: 7 }, CONTENT).health).toEqual({ hp: 7, regenMs: 0 });
+    expect(settleRun(hurtAt(5), {}, CONTENT).health).toEqual({ hp: 5, regenMs: 0 });
+    expect(settleRun(hurtAt(5), { hp: 25 }, CONTENT).health).toBeNull();
     // Knocked out in the dungeon: comes round as from any other knock-out.
-    expect(settleRun(newGame('Cody', 1), { hp: 0 }).health).toEqual({ hp: 2, regenMs: 0 });
+    expect(settleRun(newGame('Cody', 1), { hp: 0 }, CONTENT).health).toEqual({ hp: 2, regenMs: 0 });
   });
 });

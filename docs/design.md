@@ -1,4 +1,6 @@
-# Game Design: Hearth & Harbour
+# Game Design: Candle Coast: Hearth
+
+**December 2026, what changed [Cody].** The game is Candle Coast: Hearth, one of two on the same coast. The other, Candle Coast: Nightfall, is the one played by hand, so this one is idle all through: its dungeons are trips the hero makes alone, watched or not. Where the older text below says a dungeon is played, cleared by hand, landscape or active-only, a trip has taken its place: the first trip home is the first clear, it opens what a clear opened, and trips can find everything. The look is ink (`style-guide.md`).
 
 Status: draft 3, 2026-10-04. Decisions marked **[Cody]** came from the interview; **[Claude]** are Claude's calls and open to change. Open questions are at the end.
 

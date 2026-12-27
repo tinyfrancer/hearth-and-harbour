@@ -31,7 +31,7 @@ import { equip, unequip, wornItemIds } from '../core/equipment';
 import { fightEnded } from '../core/fight';
 import { drinkPotion } from '../core/potions';
 import { dungeonDef, newlyOpened } from '../core/dungeons';
-import { dailyModifier, newChallenges } from '../core/progress';
+import { dailyModifier } from '../core/progress';
 import { build, dressAsWorn, furnishingDef, restUp, restXp, show } from '../core/house';
 import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../core/idleRun';
 import { remember, remembered } from '../core/remembered';
@@ -72,8 +72,6 @@ import {
 } from './houseScreen';
 import { fullLook } from './look';
 import { counted, listed } from './format';
-import { rewardWords } from './dungeonWords';
-import { doneChallenges } from './dungeonsCard';
 import { menuScreen } from './menuScreen';
 import { titleScreen, type TitleScreen } from './titleScreen';
 import { nowDoing, type NowTarget } from './nowDoing';
@@ -217,8 +215,6 @@ export function mountApp(
   }: AppDeps,
 ): App {
   let state: GameState | null = saves.load();
-  /** Challenges the Dungeons card has shown as done: one done since sparkles its medal once. */
-  let medalsSeen = doneChallenges(state);
   /** The Dungeons card's rows the player left open on this phone (a preference, not the save). */
   const openRows = (): Set<string> =>
     new Set((prefs.get(OPEN_ROWS_PREF) ?? '').split(',').filter(Boolean));
@@ -248,8 +244,6 @@ export function mountApp(
    */
   let house: { from: TabId; me: AtHome; openId: string | null; openSpot: string | null } | null =
     null;
-  /** A scene has stopped the idle clock (a dungeon run is on). */
-  let idlePaused = false;
   /**
    * What a menu has asked the town to open (`Shell.takeRequest`): taken once
    * by the scene, and dropped if the Town tab is left first.
@@ -301,20 +295,8 @@ export function mountApp(
   // Achievements have notes of their own, above the toasts, so an achievement
   // earned by the same moment as a level or the end of a fight hides neither.
   const awards = h('div', { class: 'awards', attrs: { role: 'status' } });
-  /**
-   * Notes held back while a hand-played run's results are on screen (wave 18:
-   * on a phone on its side they covered most of the card): the toasts' words
-   * and the achievements, said together once the player is back in the menus.
-   * The card shows what the run paid (`clearRewards`, `spoilsUnder`).
-   */
-  let held: { said: string[]; earned: AchievementDef[] } | null = null;
-
   /** Say what was just earned: a note each, stacked, gone after a while. */
   const announce = (earned: readonly AchievementDef[]): void => {
-    if (held) {
-      held.earned.push(...earned);
-      return;
-    }
     const shown = earned.slice(0, AWARDS_SHOWN);
     const more = earned.length - shown.length;
     shown.forEach((def, index) => {
@@ -338,6 +320,30 @@ export function mountApp(
     const stocked = takeStock(next, content);
     if (stocked.earned.length > 0) announce(stocked.earned);
     return stocked.state;
+  };
+
+  /** What the first ever trip home from a dungeon brought, and where the boat goes now because of it. */
+  const sayOpened = (before: GameState, after: GameState): void => {
+    if (before.dungeons === after.dungeons) return;
+    const said: string[] = [];
+    for (const dungeon of Object.values(content.dungeons ?? {})) {
+      if ((before.dungeons[dungeon.id]?.clears ?? 0) > 0 || !after.dungeons[dungeon.id]?.clears)
+        continue;
+      const reward = firstClearOf(dungeon, content).map(({ item, qty }) =>
+        qty === 1 ? `a ${content.items[item]!.name}` : `${qty} ${content.items[item]!.name}`,
+      );
+      said.push(
+        `First clear of ${dungeon.name}!${reward.length > 0 ? ` Into the bank: ${listed(reward)}.` : ''}`,
+      );
+    }
+    const opened = newlyOpened(before, after, content).map((next) => next.name);
+    if (opened.length > 0)
+      said.push(
+        `${listed(opened)} ${opened.length === 1 ? 'is' : 'are'} open: the boat at the quay will take you.`,
+      );
+    if (said.length === 0) return;
+    toast(said.join(' '), AWARD_MS);
+    save();
   };
 
   /** The title screen while it is up: the game waits behind it, unpaid and unsaved. */
@@ -390,8 +396,6 @@ export function mountApp(
   const adopt = (next: GameState): void => {
     state = next;
     away = null;
-    held = null;
-    medalsSeen = doneChallenges(next);
     openItem = null;
     storeOpen = false;
     records = null;
@@ -407,10 +411,6 @@ export function mountApp(
   };
 
   const toast = (text: string, ms = TOAST_MS): void => {
-    if (held) {
-      held.said.push(text);
-      return;
-    }
     const note = h('p', { class: 'toast', text });
     // Toasts sit in one spot, so a new one replaces the last rather than printing over it.
     toasts.replaceChildren(note);
@@ -426,6 +426,16 @@ export function mountApp(
     state = next;
     save();
     redrawInPlace();
+  };
+
+  /**
+   * A change that may be made from the town, which draws itself from the state
+   * each frame: it is not built anew under the player's feet. Any other tab is.
+   */
+  const actFromTown = (next: GameState): void => {
+    if (tab !== 'town') return act(next);
+    state = next;
+    save();
   };
 
   /** Redraws the screen, kept scrolled where it was. */
@@ -480,7 +490,7 @@ export function mountApp(
   };
 
   /**
-   * Send the hero through a cleared dungeon idle, from now on the app's clock;
+   * Send the hero on trips to a dungeon, from now on the app's clock;
    * it replaces whatever was running. False (and said why) if it may not.
    */
   const sendIdle = (dungeonId: string): boolean => {
@@ -493,8 +503,11 @@ export function mountApp(
     }
     fightOver = null;
     const name = dungeonDef(content, dungeonId)?.name ?? 'the dungeon';
-    toast(`The hero sets off for ${name}, and will keep at it till called home.`);
-    act(result.state);
+    toast(`Your hero rows out to ${name}, and keeps going back until called home.`);
+    // Rowing out there is as good as having seen it on the chart.
+    chartSeen(state, content, prefs, dungeonId);
+    actFromTown(result.state);
+    syncTownDot();
     return true;
   };
 
@@ -563,11 +576,6 @@ export function mountApp(
       if (open) rows.add(dungeonId);
       else rows.delete(dungeonId);
       prefs.set(OPEN_ROWS_PREF, [...rows].join(','));
-    },
-    freshMedal: (challengeId) => {
-      if (medalsSeen.has(challengeId)) return false;
-      medalsSeen.add(challengeId);
-      return true;
     },
     fight: (monsterId) => {
       const result = startFight(state ?? game, monsterId, content);
@@ -968,56 +976,6 @@ export function mountApp(
         openSkill = content.skills[skillId] ? skillId : null;
         render();
       },
-      pauseIdle: (on) => {
-        // Bring the game up to this moment first, so the pause begins and
-        // ends cleanly and nothing before it is lost.
-        tick();
-        idlePaused = on;
-        // A dungeon run idle reads its days from its own calendar, which a
-        // pause leaves behind: set it to the clock again as it carries on.
-        if (!on && state) state = alignIdleClock(state, lastTick, utcOffset(lastTick));
-      },
-      fullScreen: (on) => {
-        root.classList.toggle('fullscreen', on);
-      },
-      settleRun: (spoils) => {
-        if (!state) return;
-        // Paid and saved on the spot, without rebuilding the tab: the scene
-        // that called this is still showing its results, so what it brings
-        // is said once the player is back in the menus, not over the card.
-        held ??= { said: [], earned: [] };
-        const before = state;
-        state = settleRun(state, spoils, content);
-        const said: string[] = [];
-        const dungeon = spoils.cleared ? dungeonDef(content, spoils.cleared) : undefined;
-        // What a first clear opened: another landing (the grotto's opens the
-        // burrow). Its tier has its own card on the Skills tab.
-        const opened = newlyOpened(before, state, content).map((next) => next.name);
-        if (dungeon && !before.dungeons[dungeon.id] && state.dungeons[dungeon.id]) {
-          const reward = firstClearOf(dungeon, content).map(({ item, qty }) =>
-            qty === 1 ? `a ${content.items[item]!.name}` : `${qty} ${content.items[item]!.name}`,
-          );
-          if (reward.length > 0)
-            said.push(`First clear of ${dungeon.name}! Into the bank: ${listed(reward)}.`);
-          else if (opened.length > 0) said.push(`First clear of ${dungeon.name}!`);
-        }
-        if (opened.length > 0)
-          said.push(
-            `${listed(opened)} ${opened.length === 1 ? 'is' : 'are'} open: the boat at the quay will take you.`,
-          );
-        for (const challenge of newChallenges(before, state, content)) {
-          said.push(`Challenge done: ${challenge.name}! ${rewardWords(challenge.reward, content)}`);
-        }
-        if (bountyReady(state) && !bountyReady(before)) {
-          said.push(
-            `Bounty done: ${counted(state.bounty!.count, monsterName(state.bounty!.monster))}. Hand it in.`,
-          );
-        }
-        if (said.length > 0) toast(said.join(' '));
-        save();
-        // A first clear may open the next landing.
-        syncTownDot();
-      },
       openHouse: () => goHome('town'),
       openBounties: () => {
         tab = 'skills';
@@ -1026,19 +984,6 @@ export function mountApp(
         fightOver = null;
         turnTo();
       },
-      keepRun: (run) => {
-        if (!state) return;
-        // Rowing out to a dungeon is as good as having seen it on the chart.
-        if (run && !state.run) {
-          chartSeen(state, content, prefs, run.dungeon);
-          syncTownDot();
-        }
-        // Kept with the next save (every few seconds while a run pauses the
-        // idle clock, and when the page is hidden); a run over is saved at once.
-        state = { ...state, run };
-        if (!run) save();
-      },
-      savedRun: () => state?.run ?? null,
       takeRequest: () => {
         const asked = request;
         request = null;
@@ -1054,6 +999,7 @@ export function mountApp(
         syncTownDot();
       },
       sendIdle: (dungeon) => sendIdle(dungeon),
+      callHome: () => state && actFromTown(stopIdleRun(state)),
       todaysModifier: (dungeon) => {
         const time = now();
         return dailyModifier(time, dungeon, content, utcOffset(time));
@@ -1138,7 +1084,8 @@ export function mountApp(
     syncHeader(state);
     // A dungeon opened by combat level alone opens on a level gained by time:
     // the Town tab says so at once, not at the next full render.
-    if (combatLevel(state) !== combatLevel(before)) syncTownDot();
+    if (combatLevel(state) !== combatLevel(before) || state.dungeons !== before.dungeons)
+      syncTownDot();
     if (view?.stale?.(before, state)) rebuildView();
     view?.update?.(state, time);
   };
@@ -1147,10 +1094,7 @@ export function mountApp(
     // The title stays until it is left by its own button.
     if (titleUp) return;
     if (tab !== 'town' || !state) {
-      // Only a scene on the Town tab may hold the clock or the whole screen,
-      // and a request for it not taken there is dropped.
-      idlePaused = false;
-      root.classList.remove('fullscreen');
+      // A request of the town not taken there is dropped.
       request = null;
     }
     if (!state) {
@@ -1165,14 +1109,6 @@ export function mountApp(
     creator = null;
     const current = TABS.find((entry) => entry.id === tab)!;
     view = buildView(state);
-    // Back in the menus after a run by hand: what it brought, said at last.
-    if (held && tab !== 'town') {
-      const { said, earned } = held;
-      held = null;
-      // Several things said at once take longer to read.
-      if (said.length > 0) toast(said.join(' '), said.length > 1 ? AWARD_MS : TOAST_MS);
-      if (earned.length > 0) announce(earned);
-    }
     root.replaceChildren(
       h('header', { class: 'topbar' }, [
         h('h1', { text: tab === 'character' && house ? 'Your house' : current.label }),
@@ -1268,13 +1204,6 @@ export function mountApp(
       creator?.breathe(time);
       return;
     }
-    if (idlePaused) {
-      // A dungeon run: the idle task waits. Saving keeps `savedAt` moving, so
-      // the time spent here is never mistaken for time away and paid for.
-      if (time - lastSave >= AUTOSAVE_MS) save();
-      view?.update?.(state, time);
-      return;
-    }
     // Before the quiet case below: a page left hidden with nothing running is time away too, and rest.
     if (elapsed >= AWAY_MS) {
       const was = state;
@@ -1319,6 +1248,7 @@ export function mountApp(
       toast(short ? `Out of ${content.items[short.item]?.name ?? short.item}.` : 'Stopped.');
       save();
     }
+    sayOpened(before, state);
     if (before.idleRun && !state.idleRun) {
       const reason = idleRunEnded(before, state, content) ?? 'gone';
       const name = dungeonDef(content, before.idleRun.dungeon)?.name ?? 'the dungeon';
@@ -1327,7 +1257,7 @@ export function mountApp(
           ? `Knocked out in ${name}. You come round on the quay, sore, and heal as you rest.`
           : reason === 'no_arrows'
             ? `Out of arrows in ${name}. The hero comes home.`
-            : 'Those runs are over.',
+            : 'Those trips are over.',
       );
       save();
     }
@@ -1366,26 +1296,13 @@ export function mountApp(
   };
 
   // A game that was closed: everything since its last save is time away. A
-  // dungeon run it was left in is taken up again after a quick reload (the
-  // scene asks for it, `savedRun`), and no idle time is owed for the gap, as
-  // the run had the idle clock stopped. Left longer, the run is over: what was
-  // picked up comes home as from a run rowed back early, and then the time
-  // away is paid to the idle task like any other. Whether the run is kept is
-  // judged by the gap at opening; the time is paid when the game is entered
-  // (on Continue, behind the title), measured from `savedAt` then.
-  const runKept = Boolean(state?.run && now() - state.savedAt < AWAY_MS);
+  // save from when dungeons were played by hand may hold a run left part way:
+  // what was picked up in it comes home.
   const welcomeBack = (): void => {
     if (!state) return;
-    if (state.run && runKept) {
-      // Straight back to it: the Town tab is where the scene takes the run up.
-      tab = 'town';
-      lastTick = now();
-      return;
-    }
     if (state.run) {
-      // Rowed home early: no clear, whatever the snapshot says.
-      state = settleRun(state, { ...state.run.spoils, cleared: undefined }, content);
-      toast('Your dungeon run was cut short. What you carried came home with you.');
+      state = settleRun(state, state.run.spoils, content);
+      toast('Your dungeon run is over. What you carried came home with you.');
     }
     returnFrom(now() - state.savedAt);
     lastTick = now();

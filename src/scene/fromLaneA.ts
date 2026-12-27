@@ -1,9 +1,7 @@
 /*
- * What this scene takes from lane A's wave 15 (PRs #61 and #64), in one
- * place: the dungeon table as a chart (`dungeonsInOrder`, `dungeonStatus`,
- * `mayEnter`, `src/core/dungeons.ts`), the Shell's `takeRequest` and
- * `chartOpened`. Built against a stand-in of the same shape while those were
- * not on `main`; now only these re-exports and two small readers.
+ * What the town takes from the core and the shell, in one place: the dungeon
+ * table as a chart (`src/core/dungeons.ts`), the day's modifier and trips
+ * (`src/core/progress.ts`), and small readers of the Shell's optional hooks.
  */
 import type { Content, DungeonDef } from '../core/content';
 import type { GameState } from '../core/state';
@@ -12,7 +10,7 @@ import type { Shell, ShellRequest } from '../ui/view';
 export {
   dungeonStatus,
   dungeonsInOrder,
-  mayEnter,
+  GOLD_SEAL_TRIPS,
   type DungeonState,
   type DungeonStatus,
 } from '../core/dungeons';
@@ -36,29 +34,9 @@ export function chartOpened(shell: Shell | undefined): void {
   shell?.chartOpened?.();
 }
 
-/* ----- S16 (wave 17, lane A's #73): statistics, challenges, the day's modifier, idle runs ----- */
+/* ----- The day's modifier, and trips ----- */
 
-export {
-  challengeDone,
-  challengeMet,
-  challengesOf,
-  effectsOf,
-  effectWords,
-  foeUnder,
-  // What one thing eaten heals under a day's modifier (wave 18, Short Rations' `foodHeals`).
-  foodUnder as foodHealsUnder,
-  heroMaxHitUnder,
-  mayIdle,
-  modifierDef,
-} from '../core/progress';
-export { rewardOf, spoilsUnder } from '../core/run';
-export type {
-  ChallengeDef,
-  ChallengeRule,
-  ModifierDef,
-  ModifierEffects,
-  RunStats,
-} from '../core/content';
+export { effectWords, mayIdle, modifierDef } from '../core/progress';
 
 /** Today's modifier on a dungeon, by the shell's clock and time zone; null without one. */
 export function todaysModifier(shell: Shell | undefined, dungeon: string): string | null {
@@ -69,12 +47,7 @@ export function todaysModifier(shell: Shell | undefined, dungeon: string): strin
   }
 }
 
-/** Whether this shell can send the hero through a dungeon unattended. */
-export function canSendIn(shell: Shell | undefined): boolean {
-  return typeof shell?.sendIdle === 'function';
-}
-
-/** Sends the hero through a cleared dungeon unattended, if the shell can and may: true if it did. */
+/** Sends the hero on trips to a dungeon, if the shell can and may: true if it did. */
 export function sendIn(shell: Shell | undefined, dungeon: string): boolean {
   try {
     return shell?.sendIdle?.(dungeon) === true;
@@ -83,7 +56,7 @@ export function sendIn(shell: Shell | undefined, dungeon: string): boolean {
   }
 }
 
-/** The dungeon the hero is running unattended, if any (`GameState.idleRun`). */
+/** The dungeon the hero is away on trips to, if any (`GameState.idleRun`). */
 export function idleRunOf(state: GameState): string | null {
   return state.idleRun?.dungeon ?? null;
 }

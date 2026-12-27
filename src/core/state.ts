@@ -162,19 +162,19 @@ export interface Health {
 
 /** What the character has done in one dungeon. */
 export interface DungeonRecord {
-  /** Runs that reached the end with the boss down. */
+  /** Trips that came home (and, before dungeons were trips, runs played to the end). */
   clears: number;
-  /** The quickest of those, in milliseconds, when a run said how long it took. */
+  /** The quickest of those played by hand, in milliseconds: kept from old saves, as are the next three. */
   bestMs?: number;
-  /** The least damage taken in a clear that reported it (`RunStats.damageTaken`). */
+  /** The least damage taken in a clear that reported it. */
   leastDamage?: number;
-  /** The least eaten in a clear that reported it (`RunStats.foodEaten`). */
+  /** The least eaten in a clear that reported it. */
   leastFood?: number;
-  /** Its challenges done (ChallengeDef ids), each once, in the order done. */
+  /** Its challenges done, each once, in the order done. */
   challenges?: string[];
-  /** The modifiers it has been cleared under by hand (ModifierDef ids), each once, in order. */
+  /** The modifiers it has been cleared under (ModifierDef ids), each once, in order. */
   modifiers?: string[];
-  /** Runs the hero has finished in it unattended (src/core/idleRun.ts). */
+  /** Trips finished there (src/core/idleRun.ts). */
   idleRuns?: number;
 }
 

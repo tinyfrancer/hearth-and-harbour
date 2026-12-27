@@ -1,8 +1,11 @@
 # CLAUDE.md
 
-**Hearth & Harbour**: a single-player fantasy idle RPG for the phone (Melvor Idle with a walkable
-town, a house to fill and short action dungeons). Cody's personal project; it replaces
-`untitled-boomer-mmo`, which grew too tangled. Keeping this one small and legible is the point.
+**Candle Coast: Hearth**: a single-player fantasy idle RPG for the phone (Melvor Idle with a walkable
+town, a house to fill and dungeons the hero is sent on trips to). Cody's personal project. It shares
+its world and its look with **Candle Coast: Nightfall** (`untitled-boomer-mmo`), where the playing by
+hand is; saves are separate. Everything here is idle: nothing in this game asks for quick hands.
+Until December 2026 it was called Hearth & Harbour, and the repository, the address and the save's
+key still are. Keeping it small and legible is the point.
 
 ## Where the plan lives
 
@@ -13,7 +16,7 @@ Everything a session needs is in this repo:
 - `docs/status/lane-a.md`, `lane-b.md`, `lane-c.md`: what each lane has done and does next.
 - `docs/plan.md`: every session still to build. `docs/design.md`: what the game is.
 - `docs/style-guide.md`: the art direction; read before drawing or styling anything.
-- `docs/art-reference/town-mockup.html`: the approved mock-up, with the pixel engine to harvest.
+- `prints/README.md`: how the pictures are made.
 
 ## Commands
 
@@ -21,7 +24,7 @@ Everything a session needs is in this repo:
 npm run dev      # dev server, http://localhost:5173
 npm run check    # everything CI runs: lint, format:check, typecheck, test, build
 npm run format   # prettier --write
-npm run icons    # redraw the home-screen icons from scripts/make-icons.mjs
+prints/print.sh  # print every picture again (slow; not part of a build)
 ```
 
 Run `npm run check` before every push. Work on a branch and open a PR; once CI passes, merge it
@@ -33,23 +36,39 @@ Run `npm run check` before every push. Work on a branch and open a PR; once CI p
 src/core/         pure game state and rules. Imports nothing outside itself. Fully unit-tested.
 src/data/         skills, items, actions as tables. Imports core only.
 src/persistence/  save service, migrations, export/import. Imports core only.
-src/art/          all drawing. Knows nothing about the game.
+src/ink/          loads the prints in public/ink and lays them. Knows nothing about the game.
+src/art/          what the pictures are of, by id: faces, icons, poses, the town. Imports ink only.
 src/ui/           HTML/CSS idle menus. May import everything above.
-src/scene/        canvas town and dungeons (from S11). May import everything above.
+src/scene/        canvas town and harbour chart. May import everything above.
 ```
 
 ESLint enforces the arrows (`eslint.config.js`). Do not weaken those rules to make an import work.
+
+## Pictures
+
+- Every picture is an ink print in `public/ink`, made by `prints/` and committed. The page fetches
+  one the first time it is wanted and redraws when it lands (`whenIn`); until then it is a gap.
+- **Phones keep prints for good** (`public/sw.js`). When a print changes, put `PRINTING` up by one in
+  both `src/ink/ink.ts` and `public/sw.js`, or nobody sees the new one.
+- `tests/ink/prints.test.ts` looks for every print the game can ask for.
+
+## Dungeons
+
+A dungeon is a trip (`src/core/idleRun.ts`): the hero rows out, goes through its rooms event by event
+like any fight, and comes home. The first trip home is the first clear, with its first reward and
+whatever it opens. `src/ui/atWork.ts` shows the room the trip is in. They were played by hand until
+December 2026; commit 073b672 is the last of that.
 
 ## Lanes
 
 Up to three sessions build at once, each in its own lane (`docs/lanes.md` has the rules and
 briefs). A lane changes only what it owns:
 
-| Lane          | Owns                                                                      | Its door into the app                                                                           |
-| ------------- | ------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| A: idle rules | `src/core`, `src/data`, `src/persistence`, `src/ui`, and the save version | n/a                                                                                             |
-| B: art        | `src/art` (and `tests/art`)                                               | `icons.ts`, `portraits.ts`, `character.ts`, `town.ts`, `dungeonArt.ts`, `gallery.ts`, `art.css` |
-| C: scenes     | `src/scene` (and `tests/scene`)                                           | `townView.ts`, `scene.css`                                                                      |
+| Lane          | Owns                                                                      | Its door into the app                                                |
+| ------------- | ------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| A: idle rules | `src/core`, `src/data`, `src/persistence`, `src/ui`, and the save version | n/a                                                                  |
+| B: art        | `src/art`, `src/ink`, `prints` (and `tests/art`, `tests/ink`)             | `icons.ts`, `portraits2.ts`, `character.ts`, `gallery.ts`, `art.css` |
+| C: scenes     | `src/scene` (and `tests/scene`)                                           | `townView.ts`, `scene.css`                                           |
 
 Lanes B and C do not edit `src/ui/app.ts`, `src/ui/styles.css`, `src/main.ts`, `package.json` or
 anything under `src/core`, `src/data` or `src/persistence`. If a lane needs a change outside what
@@ -89,7 +108,7 @@ merging, rebase on `main` and run `npm run check` again.
   A save the game cannot read is set aside, never deleted.
 - **Art stays replaceable**: game code names things by id, never by picture; tap targets and
   collision are data, never measured from a sprite; colours are named once (`src/ui/styles.css` for
-  menus, palette ramps for art). Placeholder art until the scheduled art passes.
+  menus, `prints/ramps.py` for prints).
 - **No browser dialogs** (`alert`, `confirm`): destructive actions confirm with a second tap inline.
 - **Harvest rule**: copy from `untitled-boomer-mmo` only what the session needs, trimmed to what is
   used, and say so in a comment at the top of the file.

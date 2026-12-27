@@ -13,8 +13,9 @@
  * crossing the sky repaints a few pixels round the gull, not the screen.
  */
 import type { Palette } from '../art/palette';
-import { rasterize, type Picture } from '../art/raster';
+import type { Picture } from '../art/raster';
 import { DETAIL, artH, artW } from '../art/town2/raster';
+import { Fetched, paintInk } from '../ink/ink';
 import type { Box } from './things';
 import type { Point } from './tileMap';
 
@@ -43,13 +44,7 @@ function paint(pic: Picture, palette: Palette): HTMLCanvasElement | null {
   const canvas = document.createElement('canvas');
   canvas.width = pic.grid.w * DETAIL;
   canvas.height = pic.grid.h * DETAIL;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  // A light around a standing thing would also light the bare paper about it (a
-  // halo). The same light is already on the ground beneath, so it is left off
-  // here rather than laid twice.
-  const image = rasterize(pic, palette, DETAIL, false);
-  ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width), 0, 0);
+  paintInk(canvas, pic, DETAIL, palette.name === 'dusk' ? 'dusk' : 'day');
   return canvas;
 }
 
@@ -58,7 +53,7 @@ function paint(pic: Picture, palette: Palette): HTMLCanvasElement | null {
  * town's, made off the main thread so showing them costs a frame nothing).
  * Always `DETAIL` dots an art pixel; its size in the scene is `artW`, `artH`.
  */
-export type Image = HTMLCanvasElement | ImageBitmap;
+export type Image = HTMLCanvasElement | ImageBitmap | Fetched;
 
 /** Something to copy onto the frame, with its top-left at whole art pixels. */
 export interface Placed {
@@ -108,7 +103,7 @@ export function compose(
   if (!ctx) return null;
   ctx.drawImage(ground, 0, 0);
   for (const s of [...standing].sort((a, b) => a.base - b.base))
-    ctx.drawImage(s.image, s.x * DETAIL, s.y * DETAIL);
+    if (!(s.image instanceof Fetched)) ctx.drawImage(s.image, s.x * DETAIL, s.y * DETAIL);
   return canvas;
 }
 
@@ -272,12 +267,16 @@ function copy(
 ): void {
   const w = x1 - x0;
   const h = y1 - y0;
-  ctx.drawImage(image, (x0 - x) * DETAIL, (y0 - y) * DETAIL, w * DETAIL, h * DETAIL, x0, y0, w, h);
+  const from = [(x0 - x) * DETAIL, (y0 - y) * DETAIL, w * DETAIL, h * DETAIL] as const;
+  if (image instanceof Fetched) image.copy(ctx, ...from, x0, y0, w, h);
+  else ctx.drawImage(image, ...from, x0, y0, w, h);
 }
 
 /** Lays a whole image with its corner at (x, y), at its size in art pixels. */
 export function lay(ctx: CanvasRenderingContext2D, image: Image, x: number, y: number): void {
-  ctx.drawImage(image, x, y, artW(image), artH(image));
+  if (image instanceof Fetched)
+    image.copy(ctx, 0, 0, image.width, image.height, x, y, artW(image), artH(image));
+  else ctx.drawImage(image, x, y, artW(image), artH(image));
 }
 
 /** Where the walk ends: a small cut diamond on the ground, inked round. */

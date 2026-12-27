@@ -22,11 +22,12 @@ export interface DungeonStatus {
   unlock: string;
   /** The combat level it is meant for. */
   recommended: number;
-  /** Runs that cleared it. */
+  /** Trips home from it. */
   clears: number;
-  /** The quickest clear, in milliseconds, when one was timed. */
-  bestMs?: number;
 }
+
+/** Trips home from a dungeon before its seal turns gold. */
+export const GOLD_SEAL_TRIPS = 50;
 
 /** Whether a dungeon's unlock rule holds for this character (true for a rule of nothing). */
 export function unlocked(state: GameState, dungeon: DungeonDef): boolean {
@@ -62,7 +63,7 @@ export function dungeonStatus(
   if (!dungeon) return null;
   const record = state.dungeons[id];
   const clears = dungeon.comingSoon ? 0 : (record?.clears ?? 0);
-  const status: DungeonStatus = {
+  return {
     id,
     state: dungeon.comingSoon
       ? 'soon'
@@ -75,8 +76,6 @@ export function dungeonStatus(
     recommended: dungeon.recommended,
     clears,
   };
-  if (!dungeon.comingSoon && record?.bestMs !== undefined) status.bestMs = record.bestMs;
-  return status;
 }
 
 /** Whether the boat will take the character there now: open or cleared. */

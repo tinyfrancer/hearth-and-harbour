@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { layersOf } from '../../src/ink/hero';
 import { DEFAULT_LOOK } from '../../src/art/character';
 import {
   FIGURE2_ANCHOR_X,
@@ -31,8 +32,8 @@ function standsRight(figure: Figure2): void {
 }
 
 describe('the C-scale figure adapter', () => {
-  it('has the size and anchor lane B declared', () => {
-    expect([FIGURE2_W, FIGURE2_H, FIGURE2_ANCHOR_X, FIGURE2_SOLE_Y]).toEqual([56, 72, 28, 70]);
+  it('has the size and anchor the prints are laid at', () => {
+    expect([FIGURE2_W, FIGURE2_H, FIGURE2_ANCHOR_X, FIGURE2_SOLE_Y]).toEqual([152, 136, 64, 105]);
   });
 
   it('gives the hero at that size, standing on the anchor about 64 tall, whatever he wears', () => {
@@ -47,9 +48,10 @@ describe('the C-scale figure adapter', () => {
   });
 
   it('dresses the hero differently for different gear', () => {
-    const plain = heroFigure2(DEFAULT_LOOK, []);
-    const armed = heroFigure2(DEFAULT_LOOK, ['iron_sword']);
-    expect(armed.drawn).not.toEqual(plain.drawn);
+    const plain = layersOf(DEFAULT_LOOK, []);
+    const armed = layersOf(DEFAULT_LOOK, ['iron_sword']);
+    expect(armed).not.toEqual(plain);
+    expect(armed.length).toBe(plain.length + 1);
   });
 
   it('paints nothing where there is no canvas, rather than failing', () => {

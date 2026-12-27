@@ -1,5 +1,4 @@
-import type { RunSpoils } from '../core/run';
-import type { GameState, SavedRun } from '../core/state';
+import type { GameState } from '../core/state';
 import type { TabId } from './tabs';
 
 /**
@@ -37,27 +36,6 @@ export interface Shell {
   /** Open the Skills tab on one skill's page. An unknown id opens the list. */
   openSkill(skillId: string): void;
   /**
-   * Stop the idle game's clock, or start it again. While a dungeon run is on,
-   * the idle task waits: no time passes for it and none is owed afterwards.
-   * Leaving the Town tab always starts the clock again.
-   */
-  pauseIdle(paused: boolean): void;
-  /**
-   * Hide the top bar and the tabs so a scene has the whole screen (dungeons
-   * are played sideways, where the bars would take half the height). Leaving
-   * the Town tab always brings them back; a full-screen scene must offer its
-   * own way out.
-   */
-  fullScreen(on: boolean): void;
-  /**
-   * Bring a dungeon run's spoils home: XP, loot and coins in, food eaten and
-   * arrows shot out, kills to the bestiary and a bounty held, a clear and its
-   * time kept (`settleRun` in `src/core/run.ts`), saved at once. Call
-   * it exactly once when a run ends, however it ends. This is the only way a
-   * scene changes the save.
-   */
-  settleRun(spoils: RunSpoils): void;
-  /**
    * Open the notice board's page: the bounty held, or one to take, and the
    * bounty shop (the Skills tab's Bounties page). Optional so that a scene's
    * own stand-in shells need not have it; call it as `shell.openBounties?.()`.
@@ -68,23 +46,6 @@ export interface Shell {
    * the town. Optional, like `openBounties`.
    */
   openHouse?(): void;
-  /**
-   * Keep the dungeon run under way so a reload or a dropped page takes it up
-   * again: the scene's own snapshot (`savedRunOf` in src/scene/runSave.ts),
-   * on entering a room, every few seconds and when the page is hidden; null
-   * once the run is over (settling it clears it too). It is written with the
-   * app's next save and never advanced by the idle game. Optional, like
-   * `openBounties`, so stand-in shells need not have it.
-   */
-  keepRun?(run: SavedRun | null): void;
-  /**
-   * The run kept from before a reload, for the scene to take up when it is
-   * built, or null. Only a run left less than a minute ago comes back: one
-   * left longer is settled from its spoils as if rowed home early, before the
-   * time away is paid, so nothing picked up is lost. The scene restores it if
-   * it can read its `scene` version, and settles its spoils if it cannot.
-   */
-  savedRun?(): SavedRun | null;
   /**
    * What the menus have asked the town to open, taken once: `'chart'` when a
    * menu's "To the harbour" wants the harbour chart open (the Town tab is
@@ -103,8 +64,7 @@ export interface Shell {
   /**
    * Whether this character has had `key` remembered (`remember`), on this
    * phone or any other the save has been on: for things shown once, such as
-   * the town's first-visit pan (`'town.pan'`) or a dungeon's lessons
-   * (`'cave.lesson.attack'`). Keys are the caller's: letters and digits in
+   * the town's first-visit pan (`'town.pan'`). Keys are the caller's: letters and digits in
    * parts joined by `.`, `_` or `-`, at most 48 characters. A key of any other
    * shape is never remembered. Optional, like `openBounties`.
    */
@@ -116,25 +76,18 @@ export interface Shell {
    * like `openBounties`.
    */
   remember?(key: string): void;
-  /**
-   * Today's modifier on a dungeon (a `DUNGEON_MODIFIERS` id), or null: the
-   * app's clock and the phone's time zone through `dailyModifier`
-   * (src/core/progress.ts). Read it once as a run rows out and keep it for
-   * the whole run (a run across midnight keeps its day's), apply its fight
-   * effects (`foeUnder`, `heroMaxHitUnder`, `foodUnder` on what each thing
-   * eaten heals, `noFood` if a row ever sets it, and the scene's own
-   * `tideFaster`, `darker`), and report it as `RunSpoils.modifier`;
-   * `settleRun` pays its rewards. Optional, like `openBounties`.
-   */
+  /** Today's modifier on a dungeon (a `DUNGEON_MODIFIERS` id), or null. Optional, like `openBounties`. */
   todaysModifier?(dungeon: string): string | null;
   /**
-   * Send the hero through a dungeon unattended, over and over, as the idle
-   * task (allowed by `mayIdle`, src/core/progress.ts): it replaces whatever
-   * was running, as starting any task does. False if it may not be. The
-   * menus show it running; the scene need do nothing more. Optional, like
+   * Send the hero on trips to a dungeon, over and over, as the idle task
+   * (allowed by `mayIdle`, src/core/progress.ts): it replaces whatever was
+   * running, as starting any task does. False if it may not be. The menus
+   * show it running; the scene need do nothing more. Optional, like
    * `openBounties`.
    */
   sendIdle?(dungeon: string): boolean;
+  /** Call the hero home from those trips. Optional, like `openBounties`. */
+  callHome?(): void;
 }
 
 /** What the menus may ask the town to open (`Shell.takeRequest`). */

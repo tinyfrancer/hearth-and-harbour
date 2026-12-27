@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_LOOK } from '../../src/art/character';
-import { ITEM_LAYERS2 } from '../../src/art/character2';
 import { TOWN2_TILE } from '../../src/art/town2/town';
 import {
   FIGURE2_ANCHOR_X,
@@ -8,6 +7,7 @@ import {
   townsfolkFigure2,
   type Figure2,
 } from '../../src/scene/figures2';
+import HERO_ITEMS from '../../src/ink/hero-items.json';
 import { clearLine } from '../../src/scene/path';
 import { STAND_HALF, advancePlay, startPlay, tapAt, type Play } from '../../src/scene/play';
 import {
@@ -66,7 +66,7 @@ const reach = (figure: Figure2): number => figure.drawn.right - FIGURE2_ANCHOR_X
 
 describe('where the hero stands to talk to someone', () => {
   it('reaches no further in front of him than HERO_FRONT, whatever he wears', () => {
-    for (const id of Object.keys(ITEM_LAYERS2)) {
+    for (const id of Object.keys(HERO_ITEMS)) {
       const f = heroFigure2(DEFAULT_LOOK, [id]);
       expect(f.drawn.right - FIGURE2_ANCHOR_X, id).toBeLessThanOrEqual(HERO_FRONT);
     }

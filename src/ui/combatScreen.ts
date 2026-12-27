@@ -51,15 +51,13 @@ export interface CombatActions {
   harbour(): void;
   /** Send the hero through a cleared dungeon idle. */
   sendIdle(dungeonId: string): void;
-  /** Call the hero home from a dungeon run idle. */
+  /** Call the hero home from trips to a dungeon. */
   stopIdle(): void;
   /** Today's modifier on a dungeon, by the app's clock and the phone's time zone. */
   today(dungeonId: string): string | null;
   /** The Dungeons card's rows: open or folded on this phone (`DungeonsCardActions`). */
   rowOpen?(dungeonId: string): boolean;
   setRowOpen?(dungeonId: string, open: boolean): void;
-  /** True once for each challenge done since the card last showed it. */
-  freshMedal?(challengeId: string): boolean;
   fight(monsterId: string): void;
   stop(): void;
   loadFood(itemId: string): void;
@@ -228,7 +226,7 @@ function youLine(state: GameState, content: Content): string {
 
 /** The Combat section's front page: the fight under way, food, and every area's monsters. */
 export function areasView(state: GameState, content: Content, actions: CombatActions): View {
-  const updates: ((state: GameState) => void)[] = [];
+  const updates: ((state: GameState, time?: number) => void)[] = [];
   const fighting = state.fight && monsterDef(content, state.fight.monster);
   let now: HTMLElement | null = null;
   if (fighting) {
@@ -322,7 +320,7 @@ export function areasView(state: GameState, content: Content, actions: CombatAct
     ]);
   });
 
-  // A dungeon's cast is fought in its scene, not from here; what has been
+  // A dungeon's cast is met on trips there, not from here; what has been
   // beaten there is kept like any kill, and shown after the areas. Anyone not
   // yet met stays a "?", so there is someone to find out about.
   // One met on the shore as well (the cave's dock rats) has the one card, the
@@ -340,7 +338,7 @@ export function areasView(state: GameState, content: Content, actions: CombatAct
           h('h2', { class: 'group-heading', text: dungeon.name }),
           h('p', {
             class: 'small muted',
-            text: `Fought in the dungeon itself, not from here: levels ${levelRange(dungeon.cast!)}. Everyone beaten there is counted.${also}`,
+            text: `Met on trips there: levels ${levelRange(dungeon.cast!)}. Everyone beaten is counted.${also}`,
           }),
         ]),
         ...own.map((foe) => {
@@ -383,7 +381,8 @@ export function areasView(state: GameState, content: Content, actions: CombatAct
   if (idle) updates.push(idle.update);
   const dungeons = dungeonsCard(state, content, actions);
   if (dungeons) updates.push(dungeons.update);
-  const update = (latest: GameState): void => updates.forEach((apply) => apply(latest));
+  const update = (latest: GameState, time?: number): void =>
+    updates.forEach((apply) => apply(latest, time));
   const food = foodPanel(state, content, actions, updates);
   const bounty = bountyEntry(state, content, actions.bounties);
   // Health comes back as the page is watched, so the line is kept current.
@@ -398,8 +397,8 @@ export function areasView(state: GameState, content: Content, actions: CombatAct
     el: h('div', { class: 'stack groups' }, [
       button('‹ All skills', actions.back, 'back'),
       now,
-      bounty.el,
       idle?.el,
+      bounty.el,
       dungeons?.el,
       you,
       food,
@@ -451,7 +450,7 @@ export function fightView(
   over: FightOver | null,
   actions: CombatActions,
 ): View {
-  const updates: ((state: GameState) => void)[] = [];
+  const updates: ((state: GameState, time?: number) => void)[] = [];
   const back = button('‹ Areas', actions.areas, 'back');
   const fight = state.fight;
   const monster = fight && monsterDef(content, fight.monster);
@@ -461,7 +460,8 @@ export function fightView(
     if (!over) return areasView(state, content, actions);
     const { title, text } = overText(over, ended);
     const food = foodPanel(state, content, actions, updates);
-    const update = (latest: GameState): void => updates.forEach((apply) => apply(latest));
+    const update = (latest: GameState, time?: number): void =>
+      updates.forEach((apply) => apply(latest, time));
     update(state);
     return {
       update,

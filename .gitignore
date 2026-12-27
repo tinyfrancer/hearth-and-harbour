@@ -8,3 +8,16 @@ dist
 .vscode
 coverage
 .shots
+prints/out
+prints/__pycache__
+prints/cave
+prints/doors
+prints/folk
+prints/ground
+prints/hero
+prints/house
+prints/items
+prints/pieces
+prints/props
+prints/title
+prints/work

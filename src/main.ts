@@ -7,6 +7,7 @@ import '@fontsource/alegreya-sans/latin-800.css';
 import './ui/styles.css';
 import './art/art.css';
 import './scene/scene.css';
+import './ink/ink.css';
 import { CONTENT } from './data';
 import { LocalStorageSaveService } from './persistence/LocalStorageSaveService';
 import { LocalStoragePrefs } from './persistence/Prefs';

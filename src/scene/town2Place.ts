@@ -8,6 +8,7 @@
  * the first still is held. The page starts asking as soon as it loads
  * (`townView.ts`), so by the time a player opens the tab it is usually there.
  */
+import type { Palette } from '../art/palette';
 import { WORLD2_WIDTH } from '../art/town2/scale';
 import { TOWN2_TILE } from '../art/town2/town';
 import type { GameState } from '../core/state';
@@ -18,16 +19,8 @@ import { scaleFor, type SceneSize } from './scale';
 import type { StageArt } from './stage';
 import type { Scene } from './things';
 import { centreOf, type Point } from './tileMap';
-import { BOAT_LANDING2, STROLLERS2, TOWN2_START_CELL } from './town2';
-import {
-  FIGURE2_FEET,
-  Hero2,
-  painter,
-  town2Art,
-  type Painter,
-  type Town2Art,
-  type Walking,
-} from './town2Art';
+import { BOAT_LANDING2, TOWN2_START_CELL } from './town2';
+import { FIGURE2_FEET, Hero2, town2Art, type Town2Art, type Walking } from './town2Art';
 import {
   faceStroller,
   folkOn,
@@ -40,7 +33,7 @@ import {
   walkAmong,
   type FolkClocks,
 } from './town2Folk';
-import { STEPS, type KeptReport, type TownFacts } from './town2Facts';
+import { town2Facts, type TownFacts } from './town2Facts';
 import type { Size } from './camera';
 
 /**
@@ -65,49 +58,17 @@ export const LANDING2: Point = centreOf(BOAT_LANDING2, TOWN2_TILE);
 let facts: TownFacts | null = null;
 let art: Town2Art | null = null;
 let hero: Hero2 | null = null;
-/** How far the first painting has got, of `STEPS`. */
-let step = 0;
-let asked = false;
 
-/**
- * Starts working the town out, for the time of day it will first be seen
- * in: once a page, however often it is asked. With no worker (tests) the
- * facts are worked out before this returns.
- */
-export function prepareTown(time: TimeOfDay, paint: Painter = painter()): void {
-  if (asked) return;
-  asked = true;
-  paint(time, true, {
-    facts(f) {
-      facts = f;
-      art = town2Art(f, {
-        paint,
-        awaiting: time,
-        walking: walkingNow,
-        walkers: STROLLERS2.length,
-      });
-      hero?.lightBy(f.lights);
-    },
-    step(n) {
-      step = Math.max(step, n);
-    },
-    done(p) {
-      step = STEPS;
-      art?.take(p);
-    },
-    kept(report) {
-      keptReport = report;
-    },
-  });
+/** Has the town ready to show: once a page, however often it is asked. */
+export function prepareTown(time: TimeOfDay): void {
+  if (facts) return;
+  facts = town2Facts();
+  art = town2Art(facts, { walking: walkingNow });
+  hero?.lightBy(facts.lights);
+  first = time;
 }
-
-/** What became of keeping the town for the next visit, once the worker has said. */
-let keptReport: KeptReport | null = null;
-
-/** Whether this visit's town came from storage or was kept for the next, and how big it is kept. For scripts. */
-export function townKept(): KeptReport | null {
-  return keptReport;
-}
+/** The time of day it was first asked for in. */
+let first: TimeOfDay = 'day';
 
 /** Whether the scene can be walked yet: its facts are in. */
 export function townReady(): boolean {
@@ -116,12 +77,13 @@ export function townReady(): boolean {
 
 /** How far the town is from showing, 0 to 1: honest steps of the work, for the loading state. */
 export function townProgress(): number {
-  if (art && !art.loading()) return 1;
-  return (step + (facts ? 1 : 0)) / (STEPS + 1);
+  return art && !art.loading() ? 1 : 0.5;
 }
 
 /** Whether the town is still coming into view: the loading state stays over it until it is. */
 export function townLoading(): boolean {
+  // Asked for here, so it comes in under the loading state as well as when drawn.
+  art?.still({ name: first } as Palette);
   return !facts || (art?.loading() ?? true);
 }
 
@@ -256,8 +218,6 @@ export function forget2(): void {
   art = null;
   facts = null;
   hero = null;
-  step = 0;
-  asked = false;
   folk = startFolk();
   lastPlay = null;
   lastNow = 0;

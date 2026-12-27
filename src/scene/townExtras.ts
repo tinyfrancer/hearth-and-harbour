@@ -8,8 +8,8 @@
  * those patches are drawn again.
  */
 import type { Palette } from '../art/palette';
-import { DETAIL, artH, artW } from '../art/town2/raster';
-import { lay, type Standing } from './draw';
+import { artH, artW } from '../art/town2/raster';
+import { lay, type Image, type Standing } from './draw';
 import { townMarker, townPointer, townRing, type PointerDirection } from './fromLaneB';
 import type { TimeOfDay } from './daylight';
 import type { Play } from './play';
@@ -17,7 +17,6 @@ import type { StageExtra } from './stage';
 import type { Box, Scene } from './things';
 import { pieceBox, STAND_IN_PIECES } from './town2';
 import {
-  BOAT_HULL,
   BEACON,
   BEACON_MS,
   markFrame,
@@ -42,10 +41,10 @@ export interface TownExtraInput {
   readonly pointer?: BoatPointer | null;
   /**
    * The hero is away running a dungeon unattended (S16): the boat is gone from
-   * its mooring. `water` is the town's still, whose open water under the boat
-   * is laid over where it was moored; the lantern in its bow goes with it.
+   * its mooring. `water` is the mooring printed without it, laid over where it
+   * was moored; the lantern in its bow goes with it.
    */
-  readonly away?: { readonly water: CanvasImageSource } | null;
+  readonly away?: { readonly water: Image } | null;
 }
 
 /**
@@ -97,15 +96,10 @@ function ripple(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number,
 }
 
 /**
- * Where the rowing boat is moored, as drawn (its picture's box, art pixels):
- * covered with open water while the hero is away in it.
+ * The mooring as printed with the boat away (`ink/town/still/mooring`), in art
+ * pixels: the quay's foot and the open water, laid over the boat and its shadow.
  */
-export const MOORING = {
-  x: BOAT_HULL.x - 2,
-  y: BOAT_HULL.y - 2,
-  w: BOAT_HULL.w + 4,
-  h: BOAT_HULL.h + 6,
-};
+export const MOORING = { x: 428, y: 1436, w: 204, h: 142 } as const;
 
 /** The town's extra drawing for a frame. */
 export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
@@ -185,19 +179,7 @@ export function townExtra(input: TownExtraInput, palette: Palette): StageExtra {
     ground:
       ringAt || beacon || away
         ? (ctx) => {
-            // The empty mooring: the open water just under it, laid where the boat lay.
-            if (away)
-              ctx.drawImage(
-                away.water,
-                MOORING.x * DETAIL,
-                (MOORING.y + MOORING.h) * DETAIL,
-                MOORING.w * DETAIL,
-                MOORING.h * DETAIL,
-                MOORING.x,
-                MOORING.y,
-                MOORING.w,
-                MOORING.h,
-              );
+            if (away) lay(ctx, away.water, MOORING.x, MOORING.y);
             if (beacon) {
               // Two rings, a step behind each other, fading as they spread.
               for (const phase of [0, 0.5]) {

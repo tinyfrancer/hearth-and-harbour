@@ -77,7 +77,7 @@ export function titleScreen({ name, awayMs, hero = null, now, go }: TitleOptions
     h('p', { class: 'title-version', text: `v${__APP_VERSION__}` }),
   ]);
   // The name in words until the picture (which carries the logotype) arrives.
-  const words = h('h1', { class: 'title-words', text: 'Hearth & Harbour' });
+  const words = h('h1', { class: 'title-words', text: 'Candle Coast: Hearth' });
   const el = h(
     'main',
     {

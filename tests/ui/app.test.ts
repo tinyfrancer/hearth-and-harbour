@@ -8,7 +8,7 @@ import { GAME_STATE_VERSION, newGame } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
 import { mountApp } from '../../src/ui/app';
 import { CONTENT } from '../../src/data';
-import { LOOK_CHOICES2 } from '../../src/art/character2';
+import { LOOK_CHOICES2 } from '../../src/art/figures';
 import { lookParts } from '../../src/ui/look';
 
 /** The art's choices for any part it offers, read as plain data. */

@@ -1,9 +1,7 @@
 /**
  * How the player's character looks, as the game stores it, and the choices
- * the creator offers. The drawing is at the C scale (character2.ts, which
- * re-exports these as `LOOK_CHOICES2`); this file keeps only the look itself,
- * which the scene and the menus read by these names. (B12: the first scale's
- * figure, its wardrobe and its door were retired here.)
+ * the creator offers. The drawing is printed (`src/ink/hero.ts`); this file
+ * keeps only the look itself, which the scene and the menus read by these names.
  */
 export interface Look {
   skin: string;

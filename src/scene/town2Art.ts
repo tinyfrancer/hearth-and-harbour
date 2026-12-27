@@ -1,44 +1,32 @@
 /*
- * How the town looks on the stage. Nothing here draws a building or a
- * person, and nothing heavy happens here: the town is worked out and painted
- * off the main thread (`town2Facts.ts`, `town2Worker.ts`) and arrives as
- * pictures ready to show; this holds them, moves the town's life about
- * (chimney smoke, gulls, shore foam), paints the hero and cuts his shadow
- * from the ground as he walks.
+ * How the town looks on the stage. The town is printed whole, everything that
+ * stands still on it, by day and at dusk; it comes in tiles, the ones near the
+ * view fetched and the rest let go (whole, it is four times what a phone will
+ * hold in one picture). Everything standing also has a print of its own, for
+ * drawing again in front of anyone who walks behind it. This holds them, moves
+ * the town's life about (chimney smoke, gulls) and paints the hero.
  *
- * Memory, the reason the stage's own still-maker is not used: the town is
- * 1440 x 2136 art pixels, printed at two dots each: 49 MB a picture. One still
- * is kept, for one time of day, with the standing pieces' own pictures (16 to
- * 20 MB) for drawing
- * them again in front of the hero, and the ground's cells (6.2 MB) for his
- * shadow. Changing the time of day paints the other, then lets the first go.
- * The townsfolk are not in the still, so their turning to look at the hero
- * never recomposes it.
- *
- * Until the first still arrives nothing is held (the Town tab shows that it
- * is coming); on a change of time of day the old still stays up until the
- * new one is ready, and everything drawn with it (the hero, his shadow, the
- * townsfolk, the smoke) follows the still's time, not the button's, so they
+ * On a change of time of day the old town stays up until the new one has its
+ * first, small print to show, and everything drawn with it (the hero, the
+ * townsfolk, the smoke) follows the town's time, not the button's, so they
  * always match.
- *
- * A frame allocates nothing here but the hero's shadow, a few hundred bytes
- * when his feet move to another pixel.
  */
 import type { Palette } from '../art/palette';
-import { shines, type Glow } from '../art/raster';
-import { DETAIL, rasterize2 } from '../art/town2/raster';
+import type { Glow } from '../art/raster';
+import { DETAIL } from '../art/town2/raster';
 import { TOWN2_H, TOWN2_W } from '../art/town2/town';
 import type { GameState } from '../core/state';
+import { Seen, Tiled } from '../ink/ink';
+import { SMOKE_FRAMES, smokePuffs } from '../ink/marks';
 import type { TimeOfDay } from './daylight';
 import type { Image, Placed, Standing } from './draw';
 import {
   FIGURE2_ANCHOR_X,
-  FIGURE2_H,
   FIGURE2_SOLE_Y,
-  FIGURE2_W,
   anchorOf,
   breathFrame,
   heroFigure2,
+  lampOn,
   poseKey,
   POSES2,
   townsfolkFigure2,
@@ -47,130 +35,44 @@ import {
   type Townsfolk2,
 } from './figures2';
 import { dressKey, dressOf } from './hero';
-import { turnedTo, type Facing } from './play';
-import { shadowBox, shadowCells, type Cells } from './shadow2';
+import type { Facing } from './play';
 import type { Life, StillPicture } from './stage';
 import type { Point } from './tileMap';
 import { feetOf, NOTICE2, STANDING2 } from './town2';
-import {
-  folkBox,
-  paintTown,
-  town2Facts,
-  type Raw,
-  type KeptReport,
-  type TownAnswer,
-  type TownFacts,
-  type TownPaint,
-  type TownStep,
-} from './town2Facts';
-import { glowsIn, palette2, reaches } from './town2Paint';
+import type { TownFacts } from './town2Facts';
 
 /** Where a figure's feet are in its canvas, facing right: the stage's `heroFeet`. */
 export const FIGURE2_FEET: Point = { x: FIGURE2_ANCHOR_X, y: FIGURE2_SOLE_Y };
 
-/** How long each frame of smoke and of the foam shows. */
-export const SMOKE_FRAME_MS = 450;
-export const FOAM_FRAME_MS = 1100;
+/** How long each frame of smoke shows. */
+export const SMOKE_FRAME_MS = 220;
 
 /** Whether pixels can be made here at all: not in tests, where there is no canvas. */
 export const canPaint = (): boolean =>
   typeof ImageData !== 'undefined' && typeof document !== 'undefined';
 
-/** Pixels on a new canvas of their size; null where the browser will not draw. */
-function canvasOf(r: Raw): HTMLCanvasElement | null {
-  const canvas = document.createElement('canvas');
-  canvas.width = r.w;
-  canvas.height = r.h;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return null;
-  ctx.putImageData(new ImageData(r.data as Uint8ClampedArray<ArrayBuffer>, r.w, r.h), 0, 0);
-  return canvas;
-}
-
 /** Lets a picture's pixels go now rather than whenever it is collected (Safari holds them otherwise). */
-function release(image: Image): void {
-  if ('close' in image) image.close();
-  else {
-    image.width = 0;
-    image.height = 0;
-  }
+function release(image: HTMLCanvasElement): void {
+  image.width = 0;
+  image.height = 0;
 }
-
-/* ----- Asking for the town ----- */
-
-/** What a painter reports as it goes: the facts if asked, steps, then the town. */
-export interface PainterCalls {
-  facts?(facts: TownFacts): void;
-  step?(step: TownStep): void;
-  done(paint: TownPaint<ImageBitmap | Raw>): void;
-  /** What became of keeping it between visits, after `done`. */
-  kept?(report: KeptReport): void;
-}
-
-/** Works the town out for a time of day: in a worker where there is one. */
-export type Painter = (time: TimeOfDay, wantFacts: boolean, calls: PainterCalls) => void;
-
-/**
- * On the spot: a browser with no workers, and tests. Everything at once,
- * before returning; with no canvas to show it on (tests) the facts but no
- * paint, which would take seconds for nothing.
- */
-export const onTheSpot: Painter = (time, wantFacts, calls) => {
-  if (wantFacts) calls.facts?.(town2Facts());
-  if (canPaint()) calls.done(paintTown(time, (step) => calls.step?.(step)));
-};
-
-/** A worker per request, let go once it answers; on the spot if one cannot be had. */
-export const inAWorker: Painter = (time, wantFacts, calls) => {
-  let worker: Worker;
-  try {
-    worker = new Worker(new URL('./town2Worker.ts', import.meta.url), { type: 'module' });
-  } catch {
-    onTheSpot(time, wantFacts, calls);
-    return;
-  }
-  let factsIn = !wantFacts;
-  let townIn = false;
-  let ended: ReturnType<typeof setTimeout> | null = null;
-  const end = (): void => {
-    if (ended) clearTimeout(ended);
-    worker.terminate();
-  };
-  worker.onmessage = (event: MessageEvent<TownAnswer>) => {
-    const answer = event.data;
-    if (answer.kind === 'facts') {
-      factsIn = true;
-      calls.facts?.(answer.facts);
-    } else if (answer.kind === 'step') calls.step?.(answer.step);
-    else if (answer.kind === 'town') {
-      townIn = true;
-      calls.done(answer.paint);
-      // It goes on to keep the town for next time; let it go anyway if that never finishes.
-      ended = setTimeout(end, KEEPING_MS);
-    } else {
-      calls.kept?.(answer.report);
-      end();
-    }
-  };
-  worker.onerror = () => {
-    end();
-    if (!townIn) onTheSpot(time, !factsIn, calls);
-  };
-  worker.postMessage({ time, facts: wantFacts });
-};
-
-/** How long a worker that has sent the town may go on keeping it before it is let go regardless. */
-const KEEPING_MS = 30_000;
-
-/** The painter this browser should use. */
-export const painter = (): Painter => (typeof Worker === 'function' ? inAWorker : onTheSpot);
 
 /* ----- People who move: the hero, and townsfolk who stroll ----- */
 
 /** How finely a walker's light follows them, in art pixels: one lit picture per step of this. */
 const LIGHT_STEP = 6;
 /** Lit pictures of one walker kept at once; the least lately shown goes first, its canvas reused. */
-const LIT_KEPT = 48;
+const LIT_KEPT = 72;
+/** How many steps lamplight falls on them in. */
+const LEVELS = 6;
+
+/** One lamp that lights a figure just so much, for a pose painted at that level. */
+const lampAt = (lamp: number, pose: Pose2): Glow => ({
+  x: anchorOf(pose) + (pose.facing === 'left' ? 1 : 0),
+  y: FIGURE2_SOLE_Y - 24,
+  radius: 100,
+  strength: lamp / 2.6,
+});
 
 /**
  * Someone who moves, as the town shows them: their figure in each pose,
@@ -185,9 +87,9 @@ const LIT_KEPT = 48;
  */
 export class Painted {
   private figure: Figure2 | null;
-  private readonly plain = new Map<string, HTMLCanvasElement | null>();
-  /** In the order last shown: the first is the next to go. Null where no light reaches. */
-  private readonly lit = new Map<string, HTMLCanvasElement | null>();
+  private readonly plain = new Map<string, HTMLCanvasElement>();
+  /** In the order last shown: the first is the next to go. */
+  private readonly lit = new Map<string, HTMLCanvasElement>();
   private lights: readonly Glow[] = [];
   /** How many pictures have been painted, for tests. */
   painted = 0;
@@ -242,10 +144,17 @@ export class Painted {
     if (!this.figure) return;
     if (this.warmed.time !== time) this.warmed = { time, next: 0 };
     while (this.warmed.next < poses.length) {
-      const pose = poses[this.warmed.next++]!;
+      const pose = poses[this.warmed.next]!;
       const key = `${poseKey(pose)} ${time}`;
-      if (this.plain.has(key)) continue;
-      this.plain.set(key, this.figure.paint(pose, time, []));
+      if (time === 'dusk' || this.plain.has(key)) {
+        this.warmed.next += 1;
+        continue;
+      }
+      const made = this.figure.paint(pose, time, []);
+      // Its prints are still on their way.
+      if (!made) return;
+      this.warmed.next += 1;
+      this.plain.set(key, made);
       this.painted += 1;
       return;
     }
@@ -263,7 +172,8 @@ export class Painted {
     const key = time === 'day' ? `${pk} day` : `${pk} dusk ${qx} ${qy}`;
     if (key === this.last.key) return this.last.image;
     const image = this.find(qx * LIGHT_STEP, qy * LIGHT_STEP, pose, pk, time);
-    this.last.key = key;
+    // Nothing to show yet: asked again until its prints are in.
+    this.last.key = image ? key : '';
     this.last.image = image;
     return image;
   }
@@ -278,21 +188,25 @@ export class Painted {
     const figure = this.figure;
     if (!figure) return null;
     const plainKey = `${pk} ${time}`;
-    if (!this.plain.has(plainKey)) {
-      this.plain.set(plainKey, figure.paint(pose, time, []));
-      this.painted += 1;
+    if (time === 'day') {
+      const was = this.plain.get(plainKey);
+      if (was) return was;
+      const made = figure.paint(pose, time, []);
+      if (made) {
+        this.plain.set(plainKey, made);
+        this.painted += 1;
+      }
+      return made;
     }
-    const plain = this.plain.get(plainKey)!;
-    if (time === 'day') return plain;
-    const box = { x: x - anchorOf(pose), y: y - FIGURE2_SOLE_Y, w: FIGURE2_W, h: FIGURE2_H };
-    const local = glowsIn(this.lights, box, palette2(time));
-    const key = `${plainKey} ${x} ${y} ${local.map((g) => `${g.x},${g.y},${g.radius},${g.strength},${g.rgb?.join('/') ?? ''}`).join(';')}`;
-    if (this.lit.has(key)) {
-      const kept = this.lit.get(key)!;
+    // At dusk, by how much lamplight falls on them, in a few steps.
+    const level = Math.round(lampOn(this.lights, x, y) * LEVELS);
+    const key = `${plainKey} ${level}`;
+    const kept = this.lit.get(key);
+    if (kept) {
       // Shown again: last to go.
       this.lit.delete(key);
       this.lit.set(key, kept);
-      return kept ?? plain;
+      return kept;
     }
     let spare: HTMLCanvasElement | undefined;
     if (this.lit.size >= LIT_KEPT) {
@@ -300,11 +214,12 @@ export class Painted {
       spare = this.lit.get(oldest) ?? undefined;
       this.lit.delete(oldest);
     }
-    const made = local.length ? figure.paint(pose, time, local, spare) : null;
-    if (made) this.painted += 1;
-    else if (spare) release(spare);
-    this.lit.set(key, made);
-    return made ?? plain;
+    const made = figure.paint(pose, time, [lampAt(level / LEVELS, pose)], spare);
+    if (made) {
+      this.painted += 1;
+      this.lit.set(key, made);
+    } else if (spare) release(spare);
+    return made;
   }
 }
 
@@ -371,160 +286,42 @@ export class Hero2 {
   }
 }
 
-/* ----- The hero's shadow ----- */
-
-/**
- * The hero's contact shadow, cut from the ground's own cells under his feet
- * and darkened (`shadow2.ts`), painted in the time of day's colours with the
- * lamps that reach it, onto one small canvas reused as he walks.
- */
-class Shadow {
-  private readonly box: { x: number; y: number; w: number; h: number };
-  private readonly cells: Cells;
-  private readonly canvas: HTMLCanvasElement;
-  private readonly ctx: CanvasRenderingContext2D | null;
-  private readonly lights: readonly Glow[];
-  private readonly glows: Glow[] = [];
-  private fx = NaN;
-  private fy = NaN;
-  readonly middle: Point;
-
-  private readonly ground: Cells;
-  private readonly time: TimeOfDay;
-
-  constructor(ground: Cells, time: TimeOfDay, lights: readonly Glow[]) {
-    this.ground = ground;
-    this.time = time;
-    this.box = shadowBox(time);
-    this.middle = { x: -this.box.x, y: -this.box.y };
-    this.cells = { w: this.box.w, h: this.box.h, d: new Int16Array(this.box.w * this.box.h) };
-    this.canvas = document.createElement('canvas');
-    this.canvas.width = this.box.w * DETAIL;
-    this.canvas.height = this.box.h * DETAIL;
-    this.ctx = this.canvas.getContext('2d');
-    this.pixels = new ImageData(this.box.w * DETAIL, this.box.h * DETAIL);
-    const palette = palette2(time);
-    this.lights = lights.filter((g) => shines(g, palette));
-  }
-
-  /** The shadow for feet at `feet`, painted again only when they move to another pixel. */
-  at(feet: Point): HTMLCanvasElement | null {
-    if (!this.ctx) return null;
-    const fx = Math.round(feet.x);
-    const fy = Math.round(feet.y);
-    if (fx === this.fx && fy === this.fy) return this.canvas;
-    this.fx = fx;
-    this.fy = fy;
-    shadowCells(this.ground, { x: fx, y: fy }, this.time, this.cells);
-    const x0 = fx + this.box.x;
-    const y0 = fy + this.box.y;
-    const here = { x: x0, y: y0, w: this.box.w, h: this.box.h };
-    this.glows.length = 0;
-    for (const g of this.lights)
-      if (reaches(g, here)) this.glows.push({ ...g, x: g.x - x0, y: g.y - y0 });
-    const palette = palette2(this.time);
-    // Printed from where it lies, so its strokes run on from the ground's round it.
-    const image = rasterize2({ grid: this.cells, glows: this.glows }, palette, DETAIL, {
-      from: { x0, y0 },
-      halo: false,
-    });
-    this.pixels.data.set(image.data);
-    this.ctx.putImageData(this.pixels, 0, 0);
-    return this.canvas;
-  }
-
-  /** The shadow's pixels, kept and painted over each time. */
-  private readonly pixels: ImageData;
-}
-
 /* ----- Putting it together ----- */
 
-/** One time of day's town, on canvases or bitmaps, and everything to let go when it goes. */
+/** The town's print, cut in square tiles this many dots across. */
+const TILE = 1080;
+/** How many tiles are kept: a phone's view and what is round it. */
+const TILES_KEPT = 9;
+
+/** One time of day's town. */
 interface Made {
   readonly time: TimeOfDay;
+  readonly tiles: Tiled;
   readonly still: StillPicture;
-  readonly foam: Placed | null;
-  readonly smoke: readonly (readonly (Placed | null)[])[];
-  readonly gull: { readonly right: Image | null; readonly left: Image | null };
-  /** Each of the townsfolk who stand, breath by breath, each way. */
-  readonly folk: readonly (readonly {
-    readonly right: Standing | null;
-    readonly left: Standing | null;
-  }[])[];
-  readonly shadow: Shadow;
-  /** A shadow for each stroller, cut from the same ground as they walk. */
-  readonly strolling: readonly Shadow[];
-  readonly images: Image[];
+  readonly gull: Seen;
 }
 
-/** A painted town made ready to show: bitmaps as they come, or raw pixels put on canvases. */
-function madeOf(
-  paint: TownPaint<ImageBitmap | Raw>,
-  facts: TownFacts,
-  strollers: number,
-): Made | null {
-  const images: Image[] = [];
-  const show = (r: ImageBitmap | Raw | null): Image | null => {
-    if (!r) return null;
-    const image = 'data' in r ? canvasOf(r) : r;
-    if (image) images.push(image);
-    return image;
-  };
-  const pieces = paint.pieces.map(show);
-  let still: Image | null;
-  if (paint.composed) still = show(paint.still);
-  else {
-    // Composed here: the ground, then every standing piece in depth order.
-    const canvas = show(paint.still) as HTMLCanvasElement | null;
-    const ctx = canvas?.getContext('2d');
-    if (ctx)
-      for (const s of paint.standing)
-        if (pieces[s.piece]) ctx.drawImage(pieces[s.piece]!, s.x * DETAIL, s.y * DETAIL);
-    still = canvas;
-  }
-  if (!still) {
-    for (const i of images) release(i);
-    return null;
-  }
-  const standing: Standing[] = [];
-  for (const s of paint.standing) {
-    const image = pieces[s.piece];
-    if (image) standing.push({ image, x: s.x, y: s.y, base: s.base });
-  }
-  const foamImage = show(paint.foam.image);
-  const smoke = paint.smoke.map((frames, i) => {
-    const at = facts.smoke[i]!;
-    return frames.map((f) => {
-      const image = show(f);
-      return image && { image, x: at.x, y: at.y };
-    });
+function madeOf(facts: TownFacts, time: TimeOfDay): Made {
+  const tiles = new Tiled(TOWN2_W * DETAIL, TOWN2_H * DETAIL, {
+    tile: TILE,
+    path: (i, j) => `town/still/${time}-${i}-${j}.webp`,
+    small: `town/still/${time}-small.webp`,
+    keep: TILES_KEPT,
   });
-  const folk = paint.folk.map((breaths, i) =>
-    breaths.map((f) => {
-      const stand = (facing: Facing): Standing | null => {
-        const image = show(facing === 'right' ? f.right : f.left);
-        if (!image) return null;
-        const box = folkBox(i, facing);
-        return { image, x: box.x, y: box.y, base: feetOf(STANDING2[i]!).y };
-      };
-      return { right: stand('right'), left: stand('left') };
-    }),
-  );
-  const ground = { w: TOWN2_W, h: TOWN2_H, d: paint.cells };
-  return {
-    time: paint.time,
-    still: { still, standing },
-    foam: foamImage && { image: foamImage, x: paint.foam.x, y: paint.foam.y },
-    smoke,
-    gull: { right: show(paint.gull.right), left: show(paint.gull.left) },
-    folk,
-    shadow: new Shadow(ground, paint.time, facts.lights),
-    strolling: Array.from(
-      { length: strollers },
-      () => new Shadow(ground, paint.time, facts.lights),
-    ),
-    images,
+  const prints = new Map<string, Seen>();
+  const printOf = (id: string): Seen => {
+    let p = prints.get(id);
+    if (!p) {
+      const [w, h] = facts.pieces[id]!;
+      p = new Seen(`town/${id}.${time}.webp`, w!, h!);
+      prints.set(id, p);
+    }
+    return p;
   };
+  const standing = facts.standing
+    .map(([id, x, y, base]) => ({ image: printOf(id), x: x / DETAIL, y: y / DETAIL, base }))
+    .sort((a, b) => a.base - b.base);
+  return { time, tiles, still: { still: tiles, standing }, gull: printOf('gull') };
 }
 
 /** Someone walking about town this frame, besides the hero: who, where, and how they stand. */
@@ -542,90 +339,77 @@ export interface Town2Art {
   still(palette: Palette): StillPicture | null;
   /** The townsfolk this frame: those who stand, breathing, turned to the hero if he is near; and those who stroll. */
   standers(palette: Palette, walker: Point, now: number): readonly Standing[];
-  shadowAt(
-    feet: Point,
-    palette: Palette,
-  ): { readonly picture: HTMLCanvasElement; readonly middle: Point } | null;
+  /** Nobody's: each figure is printed with its own shadow. */
+  shadowAt(feet: Point, palette: Palette): null;
   readonly life: readonly Life[];
-  /** The time of day whose still is held, if any: what everything drawn with it follows. */
+  /** The time of day whose town is held, if any: what everything drawn with it follows. */
   held(): TimeOfDay | null;
-  /** Whether the first still is still on its way: what the Town tab shows a loading state for. */
+  /** Whether the first town is still on its way: what the Town tab shows a loading state for. */
   loading(): boolean;
-  /** Takes a painted town asked for elsewhere (the first, with the facts). */
-  take(paint: TownPaint<ImageBitmap | Raw>): void;
+  /** Asks for what is just past the view. */
+  ahead(view: { x: number; y: number; width: number; height: number }): void;
   /** Lets every picture go. */
   forget(): void;
 }
 
 export interface Town2ArtOptions {
-  /** Works the town out. By default in a worker where the browser has one. */
-  readonly paint?: Painter;
-  /** A time of day already asked for (with the facts), arriving through `take`: not asked again. */
-  readonly awaiting?: TimeOfDay | null;
   /** The townsfolk walking about this frame (the strollers), in a fixed order. None by default. */
   readonly walking?: () => readonly Walking[];
-  /** How many there can be: one shadow each. */
-  readonly walkers?: number;
+}
+
+/** Which way someone standing at `feet` looks: toward the hero when he is near, else out of the picture. */
+export function lookTo(feet: Point, walker: Point): Facing | 'down' {
+  const dx = walker.x - feet.x;
+  const dy = walker.y - feet.y;
+  if (Math.hypot(dx, dy) > NOTICE2 || Math.abs(dx) < Math.abs(dy) * 0.8) return 'down';
+  return dx < 0 ? 'left' : 'right';
 }
 
 export function town2Art(facts: TownFacts, options: Town2ArtOptions = {}): Town2Art {
-  const paint = options.paint ?? painter();
   const walking = options.walking ?? (() => NO_WALKING);
-  const walkers = options.walkers ?? 0;
   let made: Made | null = null;
-  /** The time of day being painted, if any. */
-  let pending: TimeOfDay | null = options.awaiting ?? null;
+  /** The time of day on its way, until its small print is in. */
+  let coming: Made | null = null;
   const folkShown: Standing[] = [];
   const folkFeet = STANDING2.map(feetOf);
-  /** Each stroller's pictures, by figure, painted on the page as they walk. */
-  const strollers = new Map<string, Painted>();
+  /** Each person's pictures, by figure. */
+  const people = new Map<string, Painted>();
   const painterFor = (figure: Townsfolk2): Painted => {
-    let p = strollers.get(figure);
+    let p = people.get(figure);
     if (!p) {
       p = new Painted(townsfolkFigure2(figure));
       p.lightBy(facts.lights);
-      strollers.set(figure, p);
+      people.set(figure, p);
     }
     return p;
   };
-  /** Standing records for the strollers, reused frame to frame. */
-  const strolled: { image: Image; x: number; y: number; base: number }[] = [];
-
-  const forget = (): void => {
-    if (made) for (const i of made.images) release(i);
-    made = null;
-    pending = null;
-    folkShown.length = 0;
-    for (const p of strollers.values()) p.forget();
-  };
-
-  /** A new town is in: the old one, and everything drawn to go with it, goes. */
-  const arrived = (px: TownPaint<ImageBitmap | Raw>): void => {
-    if (pending !== null && pending !== px.time) return;
-    pending = null;
-    if (!canPaint()) return;
-    const next = madeOf(px, facts, walkers);
-    if (!next) return;
-    forget();
-    made = next;
-  };
+  /** Records for the people drawn, reused frame to frame. */
+  const placed: { image: Image; x: number; y: number; base: number }[] = [];
 
   /** The held town, asking for the time of day wanted if it is not the one held. */
   const hold = (time: TimeOfDay): Made | null => {
     if (made?.time === time || !canPaint()) return made;
-    if (pending !== time) {
-      pending = time;
-      paint(time, false, { done: arrived });
+    if (coming?.time !== time) {
+      coming?.tiles.forget();
+      coming = madeOf(facts, time);
+      coming.tiles.load();
+    }
+    if (coming.tiles.smallIn) {
+      made?.tiles.forget();
+      made = coming;
+      coming = null;
     }
     return made;
   };
 
-  const smokeLives: Life[] = facts.smoke.map((_, i) => ({
+  const smokeLives: Life[] = facts.smoke.map((at, i) => ({
     layer: 'above',
     at(ms, palette) {
-      const frames = hold(palette.name)?.smoke[i];
-      if (!frames?.length) return null;
-      return frames[Math.floor((ms + i * 1300) / SMOKE_FRAME_MS) % frames.length] ?? null;
+      const m = hold(palette.name);
+      if (!m) return null;
+      const f = Math.floor((ms + i * 1300) / SMOKE_FRAME_MS) % SMOKE_FRAMES;
+      const puff = smokePuffs(f, m.time);
+      return puff && { image: puff.canvas, x: at.x - puff.anchor.x, y: at.y - puff.anchor.y };
     },
   }));
 
@@ -637,41 +421,9 @@ export function town2Art(facts: TownFacts, options: Town2ArtOptions = {}): Town2
         const m = hold(palette.name);
         if (!m) return null;
         const a = 2 * Math.PI * (loop.start + (loop.turn * ms) / loop.lapMs);
-        // Facing the way the loop goes here: rightward where x is growing.
-        const image = -Math.sin(a) * loop.turn > 0 ? m.gull.right : m.gull.left;
-        if (!image) return null;
-        spot.image = image;
-        spot.x = Math.round(loop.x + loop.rx * Math.cos(a)) - Math.round(facts.gull.w / 2);
-        spot.y = Math.round(loop.y + loop.ry * Math.sin(a)) - Math.round(facts.gull.h / 2);
-        return spot as Placed;
-      },
-    };
-  });
-
-  const foamLife: Life = {
-    layer: 'ground',
-    at(ms, palette) {
-      const m = hold(palette.name);
-      // As painted (nothing over the still), then moved along, then back.
-      return m && Math.floor(ms / FOAM_FRAME_MS) % 2 ? m.foam : null;
-    },
-  };
-
-  /** Each stroller's shadow, on the ground under them as they walk. */
-  const strollShadows: Life[] = Array.from({ length: walkers }, (_, i) => {
-    const spot = { image: null as Image | null, x: 0, y: 0 };
-    return {
-      layer: 'ground',
-      at(_ms, palette) {
-        const m = hold(palette.name);
-        const who = walking()[i];
-        const shadow = m?.strolling[i];
-        if (!who || !shadow) return null;
-        const image = shadow.at(who.feet);
-        if (!image) return null;
-        spot.image = image;
-        spot.x = Math.round(who.feet.x) - shadow.middle.x;
-        spot.y = Math.round(who.feet.y) - shadow.middle.y;
+        spot.image = m.gull;
+        spot.x = Math.round(loop.x + loop.rx * Math.cos(a) - m.gull.width / DETAIL / 2);
+        spot.y = Math.round(loop.y + loop.ry * Math.sin(a) - m.gull.height / DETAIL / 2);
         return spot as Placed;
       },
     };
@@ -686,47 +438,53 @@ export function town2Art(facts: TownFacts, options: Town2ArtOptions = {}): Town2
       const m = hold(palette.name);
       if (!m) return NO_STANDERS;
       folkShown.length = 0;
-      for (let i = 0; i < m.folk.length; i++) {
-        const turned = turnedTo(folkFeet[i]!, walker, NOTICE2) === 'left';
-        const breaths = m.folk[i]!;
-        const f = breaths[breathFrame(now, i * BREATH_PHASE) % breaths.length] ?? breaths[0];
-        const s = f && (turned ? f.left : f.right);
-        if (s) folkShown.push(s);
-      }
-      const all = walking();
-      for (let i = 0; i < all.length; i++) {
-        const w = all[i]!;
-        const painter = painterFor(w.figure);
+      let n = 0;
+      const show = (who: Townsfolk2, at: Point, pose: Pose2): void => {
+        const painter = painterFor(who);
         painter.warm(POSES2, m.time);
-        const image = painter.at(w.feet, w.pose, m.time);
-        if (!image) continue;
-        const feet = { x: Math.round(w.feet.x), y: Math.round(w.feet.y) };
-        const s = (strolled[i] ??= { image, x: 0, y: 0, base: 0 });
+        const image = painter.at(at, pose, m.time);
+        const i = n++;
+        if (!image) return;
+        const x = Math.round(at.x) - anchorOf(pose);
+        const y = Math.round(at.y) - FIGURE2_SOLE_Y;
+        const s = placed[i];
         // A new record only when something about it changed: the stage tells patches by record.
-        if (s.image !== image || s.base !== feet.y || s.x !== feet.x - anchorOf(w.pose))
-          strolled[i] = {
-            image,
-            x: feet.x - anchorOf(w.pose),
-            y: feet.y - FIGURE2_SOLE_Y,
-            base: feet.y,
-          };
-        folkShown.push(strolled[i]!);
-      }
+        if (!s || s.image !== image || s.x !== x || s.y !== y)
+          placed[i] = { image, x, y, base: Math.round(at.y) };
+        folkShown.push(placed[i]!);
+      };
+      STANDING2.forEach((p, i) =>
+        show(p.figure, folkFeet[i]!, {
+          walking: false,
+          facing: lookTo(folkFeet[i]!, walker),
+          frame: breathFrame(now, i * BREATH_PHASE),
+        }),
+      );
+      for (const w of walking()) show(w.figure, w.feet, w.pose);
       return folkShown;
     },
 
-    shadowAt(feet, palette) {
-      const m = hold(palette.name);
-      if (!m) return null;
-      const picture = m.shadow.at(feet);
-      return picture && { picture, middle: m.shadow.middle };
-    },
-
-    life: [foamLife, ...strollShadows, ...smokeLives, ...gullLives],
+    shadowAt: () => null,
+    life: [...smokeLives, ...gullLives],
     held: () => made?.time ?? null,
     loading: () => canPaint() && !made,
-    take: arrived,
-    forget,
+    ahead(view) {
+      const past = 90;
+      made?.tiles.ahead(
+        (view.x - past) * DETAIL,
+        (view.y - past) * DETAIL,
+        (view.width + 2 * past) * DETAIL,
+        (view.height + 2 * past) * DETAIL,
+      );
+    },
+    forget() {
+      made?.tiles.forget();
+      coming?.tiles.forget();
+      made = null;
+      coming = null;
+      folkShown.length = 0;
+      for (const p of people.values()) p.forget();
+    },
   };
 }
 

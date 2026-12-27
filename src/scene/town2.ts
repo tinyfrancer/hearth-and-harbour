@@ -530,7 +530,7 @@ function pieceThing({ piece, use }: (typeof STAND_IN_PIECES)[number]): Thing {
     id: piece.id,
     footprint: [cellAt(piece.foot, T)],
     base: piece.base,
-    tap: { x: box.x - 4, y: box.y - 4, w: box.w + 8, h: box.h + 8 },
+    tap: { x: box.x - 4, y: box.y - 4, w: piece.body + 8, h: box.h + 8 },
     use,
   };
 }

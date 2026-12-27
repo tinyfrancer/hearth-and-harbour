@@ -1,10 +1,7 @@
 /**
- * The only part of the engine that touches a canvas. Everything it shows was
- * worked out by `rasterize`; this copies the pixels across and sizes the
- * element so one canvas pixel is exactly one device pixel.
+ * How large an art pixel is on a screen: whole device pixels, never a fraction,
+ * and canvases whose size is whole in CSS pixels too.
  */
-import type { Palette } from './palette';
-import { rasterize, type Picture } from './raster';
 
 /** The width of one phone screen, portrait, in art pixels. */
 export const SCREEN_ART_WIDTH = 270;
@@ -45,52 +42,4 @@ export function deviceSize(artPixels: number, scale: number, dpr: number): numbe
   const exact = artPixels * scale;
   const step = Math.round(cssStep(dpr) * dpr);
   return Math.ceil(exact / step) * step;
-}
-
-/** Draws a picture onto a canvas at `scale` device pixels per art pixel, resizing it to fit. */
-export function paint(
-  canvas: HTMLCanvasElement,
-  pic: Picture,
-  palette: Palette,
-  scale: number,
-  dpr = 1,
-) {
-  const image = rasterize(pic, palette, scale);
-  canvas.width = deviceSize(pic.grid.w, scale, dpr);
-  canvas.height = deviceSize(pic.grid.h, scale, dpr);
-  // Without pixel support (jsdom has none) or a 2D context, the sized element
-  // still holds its place. ImageData is checked first so jsdom is never asked.
-  if (typeof ImageData === 'undefined') return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width), 0, 0);
-}
-
-export interface PixelCanvasOptions {
-  readonly palette: Palette;
-  /** Device pixels per art pixel; a whole number. */
-  readonly scale: number;
-  /** The screen's device pixel ratio, so the element's CSS size maps one-to-one. */
-  readonly dpr: number;
-  /** What the picture shows, for screen readers. */
-  readonly label?: string;
-}
-
-/** A canvas element showing `pic`, sized so its pixels land exactly on device pixels. */
-export function pixelCanvas(pic: Picture, options: PixelCanvasOptions): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.className = 'pixel-art';
-  if (options.label) {
-    canvas.setAttribute('role', 'img');
-    canvas.setAttribute('aria-label', options.label);
-  }
-  repaint(canvas, pic, options);
-  return canvas;
-}
-
-/** Redraws a canvas made by `pixelCanvas` at a new scale (after a resize or rotation). */
-export function repaint(canvas: HTMLCanvasElement, pic: Picture, o: PixelCanvasOptions) {
-  canvas.style.width = `${deviceSize(pic.grid.w, o.scale, o.dpr) / o.dpr}px`;
-  canvas.style.height = `${deviceSize(pic.grid.h, o.scale, o.dpr) / o.dpr}px`;
-  paint(canvas, pic, o.palette, o.scale, o.dpr);
 }
