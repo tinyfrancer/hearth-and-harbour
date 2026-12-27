@@ -7,7 +7,7 @@ import { counted, formatDuration, formatNumber, listed } from './format';
 /**
  * The away report: what the character got done while the game was shut, and
  * the achievements (by id) that time earned, and how rested it left them, in a
- * line (S18).
+ * line (S18), and what else came of it (`news`: trip goals, the trophy wall).
  */
 export function awayReportOverlay(
   report: AwayReport,
@@ -15,6 +15,7 @@ export function awayReportOverlay(
   dismiss: () => void,
   earned: readonly string[] = [],
   rested = '',
+  news: readonly string[] = [],
 ): HTMLElement {
   const action = report.actionId ? content.actions[report.actionId] : undefined;
   const skill = action && content.skills[action.skill];
@@ -106,6 +107,10 @@ export function awayReportOverlay(
     if (eaten > 0) fight.push(`${formatNumber(eaten)} ${food ? itemName(food) : 'food'} eaten.`);
     if (arrows > 0)
       fight.push(`${formatNumber(arrows)} ${arrows === 1 ? 'arrow' : 'arrows'} shot.`);
+    if (report.dungeon.packOut)
+      fight.push(
+        `The ${itemName(report.dungeon.packOut).toLowerCase()} ran out, so the later trips went without.`,
+      );
   }
 
   // A theft's own account: how often it worked, and how often it did not.
@@ -179,6 +184,9 @@ export function awayReportOverlay(
         ...mastery,
         potion && h('p', { class: 'potion-text', text: potion }),
         rested && h('p', { class: 'rest-text', attrs: { 'data-away-rested': '' }, text: rested }),
+        ...news.map((text) =>
+          h('p', { class: 'award-name', attrs: { 'data-away-news': '' }, text }),
+        ),
         ...earned.map((id) =>
           h('p', {
             class: 'award-name',

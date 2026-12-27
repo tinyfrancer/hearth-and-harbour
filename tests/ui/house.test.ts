@@ -143,6 +143,16 @@ describe('the house page', () => {
     expect(saved().house.shown).toEqual({ 'armour_stand.head': 'iron_helmet' });
   });
 
+  it('adds to a trophy for going back, and says when something next joins it', () => {
+    playing({ ...house(['trophy_wall']), dungeons: { tidepool_cave: { clears: 30 } } });
+    goIn();
+    tap('[data-house-spot="trophy_wall"]');
+    expect(q('[data-trophy-more="tidepool_cave"]').textContent).toContain('His other claw');
+    expect(q('[data-trophy-next="tidepool_cave"]').textContent).toBe(
+      'Something joins it at 100 trips home. You have made 30.',
+    );
+  });
+
   it('hangs a trophy for a dungeon cleared, and says how to win the others', () => {
     playing({ ...house(['trophy_wall']), dungeons: { tidepool_cave: { clears: 1 } } });
     goIn();

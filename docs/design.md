@@ -2,6 +2,8 @@
 
 **December 2026, what changed [Cody].** The game is Candle Coast: Hearth, one of two on the same coast. The other, Candle Coast: Nightfall, is the one played by hand, so this one is idle all through: its dungeons are trips the hero makes alone, watched or not. Where the older text below says a dungeon is played, cleared by hand, landscape or active-only, a trip has taken its place: the first trip home is the first clear, it opens what a clear opened, and trips can find everything. The look is ink (`style-guide.md`).
 
+**More from trips [Cody, "All five"].** Three things give a reason to send the hero again. Each dungeon has three trip goals (`goals` in `src/data/dungeons.ts`; rules in `src/core/tripGoals.ts`), which read what the save already keeps, so older trips count, and pay once in coins and bounty points. One thing can be packed for each trip (`src/data/packs.ts`, `src/core/packing.ts`): it is used up as the first room is reached and changes only what comes home, never the fights. And going back adds to a dungeon's trophy at 25 trips home and gilds its plaque at 100 (`TROPHIES` in `src/data/house.ts`). A close call is a trip home after a blow left a tenth of the hero's hit points or less: it takes choosing to eat late, which risks a knock-out.
+
 Status: draft 3, 2026-10-04. Decisions marked **[Cody]** came from the interview; **[Claude]** are Claude's calls and open to change. Open questions are at the end.
 
 **Name: Hearth & Harbour [Cody].** The hearth is the house you fill; the harbour is where adventures leave from. The town is still called Gullwick (placeholder, **[Claude]**).

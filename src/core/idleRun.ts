@@ -24,6 +24,7 @@ import type { Content, DungeonDef, DungeonFoe, ModifierEffects } from './content
 import { dungeonDef } from './dungeons';
 import { firstClearOf } from './run';
 import { combatStyle, equipmentTotals } from './equipment';
+import { afford, packDef } from './packing';
 import {
   dailyModifier,
   effectsOf,
@@ -66,6 +67,12 @@ import { Trained } from './xp';
  *   opens, pays its first-clear reward the first time, and remembers the
  *   modifier it was made under. One that ends in a knock-out is not, but keeps
  *   what was found.
+ * - What the hero packs (`GameState.tripPack`, src/core/packing.ts) is taken
+ *   from the bank as each trip reaches its first room, while there is enough,
+ *   and changes what that trip brings home; a trip there is not enough for
+ *   goes without. Called home before then, nothing is used.
+ * - A trip home on which a blow left the hero with a tenth of their hit
+ *   points or less (`CLOSE_CALL`) is a close call, and counted.
  * - Kills count to the bestiary and to a bounty held; with auto bounty on, the
  *   kill that finishes one hands it in and takes the next, and the trips go on.
  * - Knocked out, the trips are over and the hero comes round as from any
@@ -79,6 +86,9 @@ import { Trained } from './xp';
  * moments and roll the same dice, so advance(a) then advance(b) equals
  * advance(a + b) exactly, and a night away equals the night in frames.
  */
+
+/** The share of full health a blow has to leave the hero at, or under, for a close call: one in this many. */
+export const CLOSE_CALL = 10;
 
 /** Why runs that were going before some time passed are not any more. */
 export type IdleRunEnd = 'died' | 'no_arrows' | 'gone';
@@ -139,6 +149,8 @@ export function startIdleRun(
         clock: Math.max(0, Math.floor(now)),
         utcOffset: offset,
         modifier: dailyModifier(now, dungeonId, content, offset),
+        packed: null,
+        close: false,
         room: 0,
         walkMs: setOutMs(shape.dungeon),
         hp,
@@ -210,6 +222,12 @@ function walkIdle(
   let { room, walkMs, hp, playerMs, runs, kills, coins, eaten, arrows } = run;
   // A trip saved under a day the tables no longer hold is a plain one.
   let modifier = run.modifier && modifierDef(content, run.modifier) ? run.modifier : null;
+  let packed = run.packed;
+  /** What the pack does, looked up once a trip; one the tables no longer hold does nothing. */
+  let pack = packDef(content, packed);
+  let close = run.close;
+  let closeCalls = 0;
+  let packs = 0;
   let foes: IdleFoe[] = run.foes.map((foe) => ({ ...foe }));
   let food = state.food?.qty ?? 0;
   let ammo = state.equipment.ammo?.qty ?? 0;
@@ -260,10 +278,15 @@ function walkIdle(
     hunted = 0;
   };
 
+  const gain = (item: string, qty: number): void => {
+    bank ??= { ...state.bank };
+    loot[item] = (loot[item] ?? 0) + qty;
+    bank[item] = (bank[item] ?? 0) + qty;
+  };
+
   const kill = (foe: IdleFoe): void => {
     const row = cast.get(foe.id)!;
     kills += 1;
-    bank ??= { ...state.bank };
     records ??= {};
     const record = (records[foe.id] ??= {
       kills: state.bestiary[foe.id]?.kills ?? 0,
@@ -274,18 +297,21 @@ function walkIdle(
     coins += scaled(dice.between(row.coins[0], row.coins[1]), effects.coins);
     const drop = (item: string, qty: number): void => {
       if (qty <= 0) return;
-      loot[item] = (loot[item] ?? 0) + qty;
-      bank![item] = (bank![item] ?? 0) + qty;
+      gain(item, qty);
       if (!record.seen.includes(item)) record.seen.push(item);
     };
+    const luck = pack?.rare ?? 1;
     for (const { item, min, max } of row.always) {
-      drop(item, scaled(dice.between(min, max), effects.loot));
+      const qty = scaled(dice.between(min, max), effects.loot);
+      // A share of one is a chance of one: a quarter more of a single shell is one in four of two.
+      const more = pack?.loot ? qty * (pack.loot - 1) : 0;
+      drop(item, qty + (more > 0 ? Math.floor(more + dice.next()) : 0));
     }
     for (const { item, min, max, oneIn } of row.rare) {
-      if (dice.next() * oneIn >= 1) continue;
+      if (dice.next() * oneIn >= luck) continue;
       drop(item, dice.between(min, max));
     }
-    if (row.pick && row.pick.items.length > 0 && dice.next() * row.pick.oneIn < 1) {
+    if (row.pick && row.pick.items.length > 0 && dice.next() * row.pick.oneIn < luck) {
       const item = row.pick.items[Math.floor(dice.next() * row.pick.items.length)]!;
       drop(item, 1);
     }
@@ -294,8 +320,25 @@ function walkIdle(
     }
   };
 
+  /** The trip's own thing to bring, out of the bank as its first room is reached. */
+  const unpack = (): void => {
+    pack = packDef(content, state.tripPack);
+    const held = bank ?? state.bank;
+    if (!pack || !afford(held, pack)) {
+      packed = null;
+      pack = undefined;
+      return;
+    }
+    packed = pack.id;
+    bank = { ...held };
+    const left = held[pack.id]! - pack.qty;
+    if (left > 0) bank[pack.id] = left;
+    else delete bank[pack.id];
+  };
+
   /** The room's foes arrive, and the hero squares up. */
   const meet = (): void => {
+    if (room === 0) unpack();
     foes = idle.rooms[room]!.foes.map((id) => {
       const row = rows.get(id)!;
       return { id, hp: row.hp, ms: row.speedMs };
@@ -317,6 +360,14 @@ function walkIdle(
     // Rowing home and back: a hit point every REGEN_MS of it, at once.
     hp = Math.min(maxHpFor(vitality.level), hp + Math.floor(idle.tripMs / REGEN_MS));
     if (modifier) under.add(modifier);
+    // Gathered on the way out: its own dice, and only for a trip that has the thing to do it with.
+    const gathered = pack?.gather && dungeon.gather?.[pack.gather];
+    if (gathered) gain(gathered.item, dice.between(gathered.min, gathered.max));
+    if (packed) packs += 1;
+    packed = null;
+    pack = undefined;
+    if (close) closeCalls += 1;
+    close = false;
     // The next trip sets out under its own day's modifier.
     const at = run.clock + (ms - time);
     modifier = modifierOn(localDay(at, run.utcOffset), dungeon.id, content);
@@ -362,6 +413,7 @@ function walkIdle(
       return;
     }
     const most = maxHpFor(vitality.level);
+    if (hp * CLOSE_CALL <= most) close = true;
     while (food > 0 && healing > 0 && hp * 100 < state.eatAt * most) {
       hp = Math.min(most, hp + healing);
       food -= 1;
@@ -435,6 +487,8 @@ function walkIdle(
         ...run,
         clock: run.clock + ms,
         modifier,
+        packed,
+        close,
         room,
         walkMs,
         hp,
@@ -467,6 +521,8 @@ function walkIdle(
         ...record,
         clears: record.clears + finished,
         idleRuns: (record.idleRuns ?? 0) + finished,
+        ...(packs > 0 ? { packed: (record.packed ?? 0) + packs } : {}),
+        ...(closeCalls > 0 ? { closeCalls: (record.closeCalls ?? 0) + closeCalls } : {}),
         ...(under.size > 0 ? { modifiers: [...under] } : {}),
       },
     };

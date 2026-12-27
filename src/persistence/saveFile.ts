@@ -285,7 +285,7 @@ function saveProblem(state: Record<string, unknown>): string | null {
     !Object.values(dungeons).every(
       (record) =>
         isRecord(record) &&
-        ['leastDamage', 'leastFood', 'idleRuns'].every(
+        ['leastDamage', 'leastFood', 'idleRuns', 'closeCalls', 'packed'].every(
           (field) => record[field] === undefined || isWhole(record[field]),
         ),
     )
@@ -296,11 +296,12 @@ function saveProblem(state: Record<string, unknown>): string | null {
     !Object.values(dungeons).every(
       (record) =>
         isRecord(record) &&
-        (record.challenges === undefined || isIdList(record.challenges)) &&
-        (record.modifiers === undefined || isIdList(record.modifiers)),
+        ['challenges', 'modifiers', 'goals'].every(
+          (field) => record[field] === undefined || isIdList(record[field]),
+        ),
     )
   ) {
-    return "a dungeon's challenges and modifiers should be lists of ids, each once";
+    return "a dungeon's challenges, modifiers and goals should be lists of ids, each once";
   }
   const { stats } = state;
   if (
@@ -336,6 +337,9 @@ function saveProblem(state: Record<string, unknown>): string | null {
   if (idleRun !== null && !isIdleRun(idleRun)) {
     return 'the dungeon being run idle is not one';
   }
+  if (state.tripPack !== null && typeof state.tripPack !== 'string') {
+    return 'what is packed for a trip should be one thing or nothing';
+  }
   if (idleRun !== null && (action !== null || fight !== null)) {
     return 'it is running a dungeon idle and doing something else at once';
   }
@@ -361,6 +365,8 @@ function isIdleRun(run: unknown): boolean {
     Number.isInteger(run.utcOffset) &&
     Math.abs(run.utcOffset as number) <= UTC_OFFSET_MOST &&
     (run.modifier === null || typeof run.modifier === 'string') &&
+    (run.packed === null || typeof run.packed === 'string') &&
+    typeof run.close === 'boolean' &&
     isWhole(run.room) &&
     isWhole(run.walkMs) &&
     isWhole(run.hp) &&

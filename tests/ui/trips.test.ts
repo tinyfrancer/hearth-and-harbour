@@ -200,6 +200,8 @@ describe('a trip in the menus', () => {
         clock,
         utcOffset: 0,
         modifier: null,
+        packed: null,
+        close: false,
         room: 0,
         walkMs: 1000,
         hp: 20,
@@ -225,6 +227,61 @@ describe('a trip in the menus', () => {
   });
 });
 
+describe('goals, packing and the wall', () => {
+  it('shows each dungeon’s goals and how far along they are, and pays one as it is met', () => {
+    const app = onCombat({ dungeons: { [CAVE]: { clears: 9, idleRuns: 9 } } });
+    const goal = () => q(`[data-goal="${CAVE}.trips"]`);
+    expect(goal().textContent).toContain('9 of 10');
+    expect(q(`[data-dungeon-row="${CAVE}"] [data-summary]`).textContent).toContain('Goals 0 of 3');
+    q<HTMLButtonElement>(`[data-idle-start="${CAVE}"]`).click();
+    for (let minute = 0; minute < 5; minute += 1) {
+      clock += 60_000;
+      app.tick();
+    }
+    expect(goal().getAttribute('data-met')).toBe('true');
+    expect(goal().textContent).toContain('Done');
+    expect(root.querySelector(`[data-award="${CAVE}.trips"]`)!.textContent).toContain(
+      '500 coins and 2 bounty points',
+    );
+  });
+
+  it('pays on load for what an older save had done already', () => {
+    onCombat({ dungeons: { [CAVE]: { clears: 30, idleRuns: 30 } }, coins: 7 });
+    expect(saved().dungeons[CAVE]!.goals).toEqual([`${CAVE}.trips`]);
+    expect(saved().coins).toBe(507);
+  });
+
+  it('packs one thing for every trip, says what it does there, and puts it back on a second tap', () => {
+    onCombat({ bank: { linen: 7 } });
+    const cave = `[data-packing="${CAVE}"]`;
+    const cell = (id: string) => q<HTMLButtonElement>(`${cave} [data-pack="${id}"]`);
+    expect(cell('').getAttribute('aria-pressed')).toBe('true');
+    cell('linen').click();
+    expect(saved().tripPack).toBe('linen');
+    expect(cell('linen').getAttribute('aria-pressed')).toBe('true');
+    expect(q(`${cave} [data-pack-effect]`).textContent).toBe('Linen: 15% more of the usual drops.');
+    expect(q(`${cave} [data-pack-stock]`).textContent).toContain('enough for 3 more');
+    // One choice for every dungeon; what it brings is said for each.
+    cell('feathers').click();
+    expect(q(`[data-packing="${GROTTO}"] [data-pack-effect]`).textContent).toContain('mackerel');
+    expect(q(`${cave} [data-pack-stock]`).textContent).toContain('go without');
+    cell('feathers').click();
+    expect(saved().tripPack).toBeNull();
+  });
+
+  it('says what the trip has with it, and that it ran out while away', () => {
+    onCombat({ bank: { linen: 5 }, tripPack: 'linen' });
+    q<HTMLButtonElement>(`[data-idle-start="${CAVE}"]`).click();
+    expect(q('[data-idle-packed]').textContent).toBe('Packed: Linen');
+    clock += HOUR;
+    mountApp(root, { saves: saves(), content: CONTENT, now: () => clock, utcOffset: () => 0 });
+    const report = q('[role="dialog"]').textContent!;
+    expect(report).toContain('The linen ran out, so the later trips went without.');
+    expect(report).toContain('Trip goal: Regular Passenger, for 500 coins and 2 bounty points');
+    expect(report).toContain('Won for a trophy wall, once you build one: His other claw');
+  });
+});
+
 describe('the hero at work on a trip', () => {
   it('rows out on lane B’s dungeon loop, strikes while fighting, and breathes between rooms', () => {
     const run = {
@@ -232,6 +289,8 @@ describe('the hero at work on a trip', () => {
       clock,
       utcOffset: 0,
       modifier: null,
+      packed: null,
+      close: false,
       room: 0,
       walkMs: 5000,
       hp: 20,

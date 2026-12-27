@@ -332,6 +332,7 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
 
     // The rest scrolls in a box of its own, with a cue while there is more below.
     const away = idleRunOf(state);
+    const pack = state.tripPack ? o.content.items[state.tripPack] : undefined;
     const details: (HTMLElement | null)[] = [
       l.state === 'soon' || l.state === 'locked'
         ? h('p', { class: 'chart-unlock', text: l.unlock })
@@ -340,6 +341,7 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
       l.description ? h('p', { class: 'muted', text: l.description }) : null,
       record ? h('p', { class: 'chart-record', text: record }) : null,
       open ? h('p', { class: 'chart-bring', text: whatToBring(state, l) }) : null,
+      open && pack ? h('p', { class: 'chart-bring', text: `Packed: ${pack.name}.` }) : null,
     ];
     more = h(
       'div',

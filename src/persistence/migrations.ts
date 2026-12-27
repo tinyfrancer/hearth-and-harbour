@@ -80,6 +80,14 @@ const MIGRATIONS: Record<number, MigrationStep> = {
   // nothing is on show and nobody is rested. What they have found, cleared and earned is in the
   // save already, and is there to be shown.
   12: (state) => ({ ...state, house: { built: [], shown: {}, rested: 0 } }),
+  // Goals, packing and close calls on trips: nobody made before them has packed anything, and a trip
+  // under way set out with nothing and is counted a close call only from here on. A dungeon's record
+  // gains its close calls and the goals met, both optional; goals already met are paid on first load.
+  13: (state) => ({
+    ...state,
+    tripPack: null,
+    idleRun: state.idleRun ? { ...record(state.idleRun), packed: null, close: false } : null,
+  }),
 };
 
 /** The one thing that ever went on the back but was worn at the neck before version 12. */

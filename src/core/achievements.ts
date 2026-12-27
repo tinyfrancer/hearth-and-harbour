@@ -3,6 +3,7 @@ import { noteFinds } from './collection';
 import { dungeonDef } from './dungeons';
 import { builtDefs, comfortOf, isBuilt } from './house';
 import { modifierPool } from './progress';
+import { goalMet, settleGoals, type GoalMet } from './tripGoals';
 import { masteryLevel, masteryXp, skillLevel, stat, type GameState } from './state';
 
 /**
@@ -55,6 +56,12 @@ export function meets(state: GameState, rule: AchievementRule, content: Content)
       return (state.dungeons[rule.dungeon]?.clears ?? 0) >= (rule.count ?? 1);
     case 'past':
       return false;
+    case 'goals': {
+      const goals = Object.values(content.dungeons ?? {})
+        .filter((dungeon) => !rule.dungeon || dungeon.id === rule.dungeon)
+        .flatMap((dungeon) => (dungeon.goals ?? []).map((goal) => ({ in: dungeon.id, goal })));
+      return goals.length > 0 && goals.every(({ in: id, goal }) => goalMet(state, id, goal.id));
+    }
     case 'underModifiers': {
       const dungeon = dungeonDef(content, rule.dungeon);
       const pool = dungeon ? modifierPool(dungeon, content) : [];
@@ -128,13 +135,14 @@ export function award(
 }
 
 /**
- * Bring the collection log and achievements up to date with a state: what the
- * app does after every change, so a thing found and an achievement it earns
- * arrive together.
+ * Bring the collection log, trip goals and achievements up to date with a
+ * state: what the app does after every change, so a thing found, the goal it
+ * meets and an achievement it earns arrive together.
  */
 export function takeStock(
   state: GameState,
   content: Content,
-): { state: GameState; earned: AchievementDef[] } {
-  return award(noteFinds(state), content);
+): { state: GameState; earned: AchievementDef[]; met: GoalMet[] } {
+  const goals = settleGoals(noteFinds(state), content);
+  return { ...award(goals.state, content), met: goals.met };
 }

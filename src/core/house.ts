@@ -31,6 +31,8 @@ export const REST_BASE = 20;
 export const COMFORT_PER_REST = 1;
 /** What a trophy on the wall is worth in comfort. */
 export const TROPHY_COMFORT = 3;
+/** What each thing added to a trophy, for going back, is worth on top. */
+export const EXTRA_COMFORT = 2;
 /** Achievements to a point of comfort, once there is somewhere to pin their stars. */
 export const STARS_PER_COMFORT = 5;
 const HOUR_MS = 60 * 60 * 1000;
@@ -227,6 +229,20 @@ export const showComfort = (itemId: string, content: Content): number =>
 
 /* ----- Trophies, stars and comfort ----- */
 
+/** How many additions to its trophy a dungeon's trips have earned (`TrophyDef.more`). */
+export const trophyExtras = (state: GameState, trophy: TrophyDef): number =>
+  (trophy.more ?? []).filter(({ trips }) => (state.dungeons[trophy.id]?.clears ?? 0) >= trips)
+    .length;
+
+/** What going back earned for the wall between two states: each addition's name, in table order. */
+export function trophyNews(before: GameState, after: GameState, content: Content): string[] {
+  return Object.values(content.trophies ?? {}).flatMap((trophy) =>
+    (trophy.more ?? [])
+      .slice(trophyExtras(before, trophy), trophyExtras(after, trophy))
+      .map(({ name }) => name),
+  );
+}
+
 /** The trophies won, whether or not there is a wall for them yet, in table order. */
 export function trophiesWon(state: GameState, content: Content): TrophyDef[] {
   return Object.values(content.trophies ?? {}).filter(
@@ -259,7 +275,10 @@ export function comfortOf(state: GameState, content: Content): Comfort {
       return item && own(content.items, item) ? sum + showComfort(item, content) : sum;
     }, 0);
   const trophies = built.some((def) => def.trophies)
-    ? trophiesWon(state, content).length * TROPHY_COMFORT
+    ? trophiesWon(state, content).reduce(
+        (sum, trophy) => sum + TROPHY_COMFORT + trophyExtras(state, trophy) * EXTRA_COMFORT,
+        0,
+      )
     : 0;
   const stars = built.some((def) => def.stars)
     ? Math.floor(starsEarned(state, content) / STARS_PER_COMFORT)

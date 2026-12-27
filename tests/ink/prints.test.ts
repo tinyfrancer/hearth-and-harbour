@@ -93,6 +93,12 @@ describe('the ink prints', () => {
         'town/still/dusk-small.webp',
         ...both('town/still/mooring'),
         ...Object.keys(HOUSE).flatMap((id) => both(`house/${id}`)),
+        // What the trophy wall gains by going back, and its plaques in gold.
+        ...[0, 1, 2].flatMap((n) => [
+          ...both(`house/trophy${n}`),
+          ...both(`house/trophy${n}_more`),
+          ...both(`house/gilt${n}`),
+        ]),
         ...ACTIVITY2_IDS.filter((id) => !/melee|ranged|defence|vitality/.test(id)).flatMap((id) =>
           both(`job/${id}`),
         ),
