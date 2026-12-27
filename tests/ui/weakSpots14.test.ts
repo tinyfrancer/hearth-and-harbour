@@ -20,6 +20,7 @@ const actions: CombatActions = {
   loadFood: idle,
   unloadFood: idle,
   setEatAt: idle,
+  setPack: idle,
 };
 
 describe('wave 13’s weak spots', () => {
