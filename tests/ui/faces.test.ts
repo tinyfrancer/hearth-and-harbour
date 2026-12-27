@@ -23,8 +23,8 @@ vi.mock('../../src/art/portraits2', async (original) => {
       if (el instanceof HTMLElement) el.dataset.door = id;
       return el;
     },
-    heroPortrait2: (look: { hair?: string }, worn: readonly string[]) => {
-      const el = real.heroPortrait2(look, worn) as HTMLElement;
+    heroPortrait2: (look: { hair?: string }, worn: readonly string[], css?: number) => {
+      const el = real.heroPortrait2(look, worn, css) as HTMLElement;
       el.dataset.door = 'hero';
       el.dataset.hair = look.hair ?? '';
       el.dataset.worn = [...worn].sort().join(' ');

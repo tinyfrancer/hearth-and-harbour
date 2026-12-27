@@ -179,11 +179,13 @@ describe('a trip in the menus', () => {
   });
 
   it('can be sent by the scene through the shell, and the strip takes the thumb to the card', () => {
-    onCombat();
+    const app = onCombat();
     tab('town');
     expect(shell!.sendIdle!('thistlewood_burrow')).toBe(false);
     expect(root.querySelector('.toast')!.textContent).toBe('Clear Brinebeard’s Grotto.');
     expect(shell!.sendIdle!(CAVE)).toBe(true);
+    // The strip follows on the next frame.
+    app.tick();
     q('[data-now-doing]').click();
     expect(q(`[data-idle-run="${CAVE}"]`)).toBeTruthy();
   });

@@ -85,6 +85,15 @@ function wait(view: View, ms: number): void {
   }
 }
 
+/** The town’s first print come in, and its first frames shown. */
+async function painted(view: View, ms: number): Promise<void> {
+  for (let i = 0; i < 4; i++) {
+    wait(view, 50);
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  wait(view, ms);
+}
+
 /** A tap in town where the stage puts it: by its last frame's camera, or the hero's (3x: a CSS pixel an art pixel). */
 function tap(view: View, at: Point): void {
   const seen = townCamera();
@@ -207,11 +216,11 @@ describe('a new save’s first look at the town', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
-  it('pans to the boat and back once, and a tap skips it', () => {
+  it('pans to the boat and back once, and a tap skips it', async () => {
     const view = shown(shellSpy());
     wait(view, 100);
     layOut();
-    wait(view, 100);
+    await painted(view, 100);
     // jsdom draws nothing, so the camera is read from the stage's own frame only where it draws:
     // the pan is seen in the hero not moving while it plays, and a tap ending it doing nothing else.
     const before = heroAt();
@@ -224,7 +233,7 @@ describe('a new save’s first look at the town', () => {
     // Once a page: a second view does not pan again; a tap walks.
     view.el.remove();
     const again = shown(shellSpy());
-    wait(again, 100);
+    await painted(again, 100);
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
     c2.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
@@ -233,7 +242,7 @@ describe('a new save’s first look at the town', () => {
     expect(PAN_MS).toBeLessThan(5000);
   });
 
-  it('is remembered in the save through the shell: a reloaded page of the same save does not pan', () => {
+  it('is remembered in the save through the shell: a reloaded page of the same save does not pan', async () => {
     const store = new Set<string>();
     const keeping = (): Shell =>
       Object.assign(shellSpy(), {
@@ -241,13 +250,13 @@ describe('a new save’s first look at the town', () => {
         remember: (key: string) => void store.add(key),
       });
     const view = shown(keeping());
-    wait(view, 200);
+    await painted(view, 200);
     expect([...store]).toEqual(['town.pan']);
     // A reload: the page forgets everything, the save does not.
     view.el.remove();
     resetTown();
     const again = shown(keeping());
-    wait(again, 100);
+    await painted(again, 100);
     const before = heroAt();
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
@@ -257,13 +266,13 @@ describe('a new save’s first look at the town', () => {
     expect(heroAt().walking || heroAt().x !== before.x || heroAt().y !== before.y).toBe(true);
   });
 
-  it('falls back to the page where the shell cannot remember: a reload pans again', () => {
+  it('falls back to the page where the shell cannot remember: a reload pans again', async () => {
     const view = shown(shellSpy());
-    wait(view, 200);
+    await painted(view, 200);
     view.el.remove();
     resetTown();
     const again = shown(shellSpy());
-    wait(again, 200);
+    await painted(again, 200);
     const before = heroAt();
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));

@@ -148,7 +148,9 @@ describe('the house page', () => {
     goIn();
     tap('[data-house-spot="trophy_wall"]');
     expect(q('[data-trophy="tidepool_cave"]').textContent).toContain('claw');
-    expect(q('[data-trophy="brinebeards_grotto"]').textContent).toContain('by hand');
+    expect(q('[data-trophy="brinebeards_grotto"]').textContent).toContain(
+      'A bare plaque: clear Brinebeard’s Grotto.',
+    );
   });
 
   it('gives every hotspot a name and at least 40 art pixels to hit', () => {

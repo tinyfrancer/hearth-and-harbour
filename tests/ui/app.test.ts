@@ -105,7 +105,7 @@ describe('the app shell', () => {
     press('I have a save');
     q<HTMLTextAreaElement>('textarea[aria-label="Save code"]').value = 'nonsense';
     press('Load code');
-    expect(root.textContent).toContain("That isn't a Hearth & Harbour save.");
+    expect(root.textContent).toContain("That isn't a Candle Coast: Hearth save.");
     expect(root.querySelector('.tabbar')).toBeNull();
   });
 
