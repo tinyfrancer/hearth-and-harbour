@@ -53,6 +53,8 @@ export interface CombatActions {
   sendIdle(dungeonId: string): void;
   /** Call the hero home from trips to a dungeon. */
   stopIdle(): void;
+  /** Choose what is packed for trips, or null for nothing. */
+  setPack(id: string | null): void;
   /** Today's modifier on a dungeon, by the app's clock and the phone's time zone. */
   today(dungeonId: string): string | null;
   /** The Dungeons card's rows: open or folded on this phone (`DungeonsCardActions`). */

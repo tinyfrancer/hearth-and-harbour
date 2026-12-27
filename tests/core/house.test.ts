@@ -17,6 +17,7 @@ import {
   restUp,
   restXp,
   show,
+  trophyNews,
   type HouseResult,
 } from '../../src/core/house';
 import { newGame, type GameState } from '../../src/core/state';
@@ -149,7 +150,17 @@ const content: Content = {
       stars: true,
     },
   },
-  trophies: { cave: { id: 'cave', name: 'A claw', description: '' } },
+  trophies: {
+    cave: {
+      id: 'cave',
+      name: 'A claw',
+      description: '',
+      more: [
+        { trips: 5, name: 'Another', description: '' },
+        { trips: 9, name: 'Gilt', description: '' },
+      ],
+    },
+  },
   achievements: Object.fromEntries(
     ['a', 'b', 'c', 'd', 'e'].map((id) => [
       id,
@@ -254,6 +265,13 @@ describe('comfort', () => {
       trophies: 3,
       stars: 1,
     });
+    // Going back adds to a trophy, and to what it is worth.
+    const often = (clears: number): GameState => ({ ...state, dungeons: { cave: { clears } } });
+    expect([4, 5, 8, 9, 50].map((n) => comfortOf(often(n), content).trophies)).toEqual([
+      3, 5, 5, 7, 7,
+    ]);
+    expect(trophyNews(often(4), often(20), content)).toEqual(['Another', 'Gilt']);
+    expect(trophyNews(often(5), often(8), content)).toEqual([]);
     // Trophies and stars wait for a wall to go on.
     const bare = { ...state, house: { ...state.house, built: ['hearth'] } };
     expect(comfortOf(bare, content).total).toBe(4);

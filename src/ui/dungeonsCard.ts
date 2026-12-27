@@ -8,12 +8,14 @@ import {
   GOLD_SEAL_TRIPS,
   type DungeonState,
 } from '../core/dungeons';
+import { packDef } from '../core/packing';
 import { effectWords, mayIdle, modifierDef } from '../core/progress';
 import type { GameState } from '../core/state';
 import { tierOf } from '../core/tiers';
 import { bar } from './bar';
 import { button, h, setText } from './dom';
 import { tripStage } from './tripStage';
+import { goalList, goalsLine, packPicker } from './tripExtras';
 import { counted, formatNumber, listed } from './format';
 
 /** What the Dungeons card can ask of the app. */
@@ -24,6 +26,8 @@ export interface DungeonsCardActions {
   sendIdle(dungeonId: string): void;
   /** Call the hero home. */
   stopIdle(): void;
+  /** Choose what is packed for trips (a PackDef id), or null for nothing. */
+  setPack(id: string | null): void;
   /** Today's modifier on a dungeon, by the app's clock and the phone's time zone. */
   today(dungeonId: string): string | null;
   /** Whether the player left a dungeon's row open on this phone; folded if not said. */
@@ -168,6 +172,12 @@ export function dungeonsCard(
     const day = todayLine(dungeon, content, actions);
     updates.push(day.update);
     const running = state.idleRun?.dungeon === dungeon.id;
+    const goals = goalList(state, dungeon);
+    if (goals) updates.push(goals.update!);
+    const packing = mayIdle(state, dungeon.id, content)
+      ? packPicker(state, dungeon, content, actions.setPack)
+      : null;
+    if (packing) updates.push(packing.update!);
     const idleButton = !mayIdle(state, dungeon.id, content)
       ? null
       : running
@@ -184,6 +194,8 @@ export function dungeonsCard(
         facts,
         day.el,
         tierLine(state, dungeon, content),
+        goals?.el,
+        packing?.el,
         idleButton,
         idleButton &&
           !running &&
@@ -196,12 +208,13 @@ export function dungeonsCard(
     // Folded, the row is one line to tap: the seal once cleared, the name, where things stand.
     const summary = h('span', { class: 'small muted summary-line', attrs: { 'data-summary': '' } });
     const cleared = status.clears > 0;
-    updates.push(() => {
+    updates.push((now) => {
       const today = actions.today(dungeon.id);
       const modifier = today ? modifierDef(content, today) : undefined;
       const parts = [
         running ? 'Away there now' : STANDING[status.state],
         modifier ? `Today: ${modifier.name}` : '',
+        cleared ? goalsLine(now, dungeon) : '',
       ];
       setText(summary, parts.filter(Boolean).join(' · '));
     });
@@ -276,6 +289,7 @@ export function idleRunPanel(
   const where = h('p', { attrs: { 'data-idle-where': '' } });
   const health = bar('health', 'Hit points');
   const hp = h('span', { class: 'small muted' });
+  const packed = h('p', { class: 'small muted', attrs: { 'data-idle-packed': '' } });
   const tally = h('p', { class: 'small', attrs: { 'data-idle-tally': '' } });
   const loot = h('p', { class: 'small muted' });
   const update = (now: GameState, ms?: number): void => {
@@ -294,6 +308,12 @@ export function idleRunPanel(
       tally,
       `${counted(idle.runs, 'trip')} home · ${formatNumber(idle.kills)} ${idle.kills === 1 ? 'foe' : 'foes'} felled · ${formatNumber(idle.eaten)} eaten`,
     );
+    // Rowing out, it is still in the bank: what shows is what will go.
+    const between = idle.room === 0 && idle.foes.length === 0;
+    const pack = packDef(content, between ? now.tripPack : idle.packed);
+    const name = pack ? (content.items[pack.id]?.name ?? pack.id) : '';
+    setText(packed, pack ? `Packed: ${name}` : '');
+    packed.hidden = !pack;
     const found = Object.entries(idle.loot)
       .map(([item, qty]) => `${content.items[item]?.name ?? item} ×${formatNumber(qty)}`)
       .join(', ');
@@ -309,6 +329,7 @@ export function idleRunPanel(
       ]),
       picture.el,
       where,
+      packed,
       h('div', { class: 'stack tight' }, [health.el, hp]),
       tally,
       loot,

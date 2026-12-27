@@ -50,6 +50,7 @@ describe('newGame', () => {
       run: null,
       seen: [],
       idleRun: null,
+      tripPack: null,
       house: { built: [], shown: {}, rested: 0 },
     });
   });

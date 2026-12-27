@@ -392,6 +392,7 @@ describe('the away report for trips', () => {
       arrows: 0,
       first: false,
       opened: [],
+      packOut: null,
     });
     expect(report!.stopped).toEqual({ reason: 'died' });
     expect(report!.fight).toBeNull();

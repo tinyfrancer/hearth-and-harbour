@@ -10,7 +10,7 @@ import { levelForXp } from './xp';
  *
  * States are never changed in place: every rule returns a new one.
  */
-export const GAME_STATE_VERSION = 13;
+export const GAME_STATE_VERSION = 14;
 
 /** The character's house (S18, src/core/house.ts): what is built, what is on show, and rest. */
 export interface House {
@@ -176,6 +176,12 @@ export interface DungeonRecord {
   modifiers?: string[];
   /** Trips finished there (src/core/idleRun.ts). */
   idleRuns?: number;
+  /** Trips finished there that were close calls (`CLOSE_CALL`). */
+  closeCalls?: number;
+  /** Trips finished there with something packed. */
+  packed?: number;
+  /** Its trip goals met and paid for (TripGoalDef ids), each once, in the order met. */
+  goals?: string[];
 }
 
 /** One foe of an idle run's room still standing: its row in the cast, its hit points, its wait. */
@@ -206,6 +212,10 @@ export interface IdleRun {
   utcOffset: number;
   /** The modifier of the run under way, fixed as it set out; null for none. */
   modifier: string | null;
+  /** What the trip under way has with it (a PackDef id), used up as its first room was reached; or null. */
+  packed: string | null;
+  /** Whether the trip under way has been a close call (`CLOSE_CALL`). */
+  close: boolean;
   /** The room under way, from 0, in `IdleDungeonDef.rooms`. */
   room: number;
   /** Milliseconds still to walk (or row) before the room's foes are met; 0 while fighting. */
@@ -314,6 +324,8 @@ export interface GameState {
    * `fight` and `idleRun` is ever set.
    */
   idleRun: IdleRun | null;
+  /** What the hero packs for each trip while there is any (a PackDef id), or null for nothing. */
+  tripPack: string | null;
   /**
    * One-off things remembered for good (src/core/remembered.ts): short keys a
    * scene or menu chose, such as `'town.pan'`, each once, in the order first
@@ -378,6 +390,7 @@ export function newGame(name: string, now: number, look: Look = {}): GameState {
     perks: [],
     run: null,
     idleRun: null,
+    tripPack: null,
     seen: [],
     house: { built: [], shown: {}, rested: 0 },
   };

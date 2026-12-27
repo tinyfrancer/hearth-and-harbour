@@ -21,6 +21,8 @@ import {
   shownAt,
   starsEarned,
   trophiesWon,
+  trophyExtras,
+  trophyNews,
 } from '../core/house';
 import { remembered } from '../core/remembered';
 import { bankCount, type GameState } from '../core/state';
@@ -65,7 +67,7 @@ export function furnishingEffect(def: FurnishingDef, content: Content): string |
     return `Rested work pays ${REST_XP + effect.percent}% more XP, not ${REST_XP}%.`;
   }
   if (def.spots) return `Shows ${def.spots.length} things you have found.`;
-  if (def.trophies) return 'Shows a trophy from each dungeon you clear.';
+  if (def.trophies) return 'Shows a trophy from each dungeon you clear, and more for going back.';
   if (def.stars) return 'Shows a star for each achievement you earn.';
   return null;
 }
@@ -265,15 +267,38 @@ function places(
 function account(state: GameState, def: FurnishingDef, content: Content): HTMLElement[] {
   if (def.trophies) {
     const won = new Set(trophiesWon(state, content).map(({ id }) => id));
-    return Object.values(content.trophies ?? {}).map((trophy) => {
+    return Object.values(content.trophies ?? {}).flatMap((trophy) => {
       const dungeon = content.dungeons?.[trophy.id];
-      return h('p', { class: 'small', attrs: { 'data-trophy': trophy.id } }, [
+      const extras = trophy.more ?? [];
+      const has = won.has(trophy.id) ? trophyExtras(state, trophy) : 0;
+      const next = won.has(trophy.id) ? extras[has] : undefined;
+      const line = h('p', { class: 'small', attrs: { 'data-trophy': trophy.id } }, [
         h('span', {
           class: won.has(trophy.id) ? 'perk-name' : 'muted',
           text: won.has(trophy.id) ? `${trophy.name}: ` : 'A bare plaque: ',
         }),
         won.has(trophy.id) ? trophy.description : `clear ${dungeon?.name ?? 'a dungeon'}.`,
       ]);
+      return [
+        line,
+        ...extras
+          .slice(0, has)
+          .map(({ name, description }) =>
+            h('p', { class: 'small', attrs: { 'data-trophy-more': trophy.id } }, [
+              h('span', { class: 'perk-name', text: `${name}: ` }),
+              description,
+            ]),
+          ),
+        ...(next
+          ? [
+              h('p', {
+                class: 'small muted',
+                attrs: { 'data-trophy-next': trophy.id },
+                text: `Something joins it at ${formatNumber(next.trips)} trips home. You have made ${formatNumber(state.dungeons[trophy.id]?.clears ?? 0)}.`,
+              }),
+            ]
+          : []),
+      ];
     });
   }
   if (def.stars) {
@@ -334,7 +359,9 @@ export function houseView(
     {
       built: state.house.built,
       shown: state.house.shown,
-      trophies: trophiesWon(state, content).map(({ id }) => id),
+      trophies: Object.fromEntries(
+        trophiesWon(state, content).map((trophy) => [trophy.id, trophyExtras(state, trophy)]),
+      ),
       stars: starsEarned(state, content),
     },
     from.light,
@@ -466,9 +493,11 @@ export function houseView(
       sheet,
     ]),
     update,
-    // A star earned while the page is open goes up on the chart. What is built or on show changes
+    // A star earned while the page is open goes up on the chart, and so does a trophy. What is built or on show changes
     // only by the player's own hand, which redraws the page anyway.
-    stale: (before, after) => before.achievements.length !== after.achievements.length,
+    stale: (before, after) =>
+      before.achievements.length !== after.achievements.length ||
+      trophyNews(before, after, content).length > 0,
   };
 }
 

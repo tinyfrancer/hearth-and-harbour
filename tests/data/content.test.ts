@@ -8,6 +8,7 @@ import { foeDrops } from '../../src/core/run';
 import { itemTier, tierOf } from '../../src/core/tiers';
 import { equip } from '../../src/core/equipment';
 import { effectWords } from '../../src/core/progress';
+import { dungeonFinds } from '../../src/core/tripGoals';
 import { newGame, type GameState } from '../../src/core/state';
 import { MAX_LEVEL, xpForLevel } from '../../src/core/xp';
 import { CONTENT } from '../../src/data';
@@ -490,6 +491,41 @@ describe('the content tables', () => {
   });
 
   // What a day can do: every one kind, as a hero away on trips cannot answer a hard one.
+  it('has trip goals that can be met and pay, each its own, and something to gather at every dungeon', () => {
+    const goals = Object.values(CONTENT.dungeons!).flatMap((dungeon) =>
+      (dungeon.goals ?? []).map((goal) => ({ dungeon, goal })),
+    );
+    expect(new Set(goals.map(({ goal }) => goal.id)).size).toBe(goals.length);
+    for (const { dungeon, goal } of goals) {
+      expect(goal.id.startsWith(`${dungeon.id}.`), goal.id).toBe(true);
+      expect(goal.text.length, goal.id).toBeGreaterThan(20);
+      expect(goal.reward.coins, goal.id).toBeGreaterThan(0);
+      expect(goal.reward.bountyPoints, goal.id).toBeGreaterThan(0);
+      if (goal.rule.count !== undefined) expect(goal.rule.count, goal.id).toBeGreaterThan(0);
+      if (goal.rule.kind === 'finds')
+        expect(goal.rule.count ?? 1).toBeLessThanOrEqual(dungeonFinds(dungeon).length);
+    }
+    for (const dungeon of Object.values(CONTENT.dungeons!).filter(({ idle }) => idle)) {
+      expect(dungeon.goals, dungeon.id).toHaveLength(3);
+      for (const kind of ['fish', 'herbs'] as const) {
+        const { item, min, max } = dungeon.gather![kind]!;
+        expect(CONTENT.items[item], `${dungeon.id}: ${item}`).toBeDefined();
+        expect(min > 0 && max >= min, `${dungeon.id}: ${kind}`).toBe(true);
+      }
+    }
+  });
+
+  it('has real things to pack, each of which does something and is made or found', () => {
+    const got = new Set(collectionSources(CONTENT).flatMap((source) => source.items));
+    for (const [id, pack] of Object.entries(CONTENT.packs!)) {
+      expect(pack.id, id).toBe(id);
+      expect(CONTENT.items[id], id).toBeDefined();
+      expect(got.has(id), `nothing gives ${id}`).toBe(true);
+      expect(Number.isInteger(pack.qty) && pack.qty > 0, id).toBe(true);
+      expect((pack.loot ?? 1) > 1 || (pack.rare ?? 1) > 1 || Boolean(pack.gather), id).toBe(true);
+    }
+  });
+
   it('draws every dungeon’s days from modifiers the tables hold, each used, none of them harder', () => {
     const modifiers = Object.values(CONTENT.modifiers!);
     const drawn = new Set(

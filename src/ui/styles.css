@@ -2387,6 +2387,37 @@ button.card:active {
   color: var(--gold-bright);
 }
 
+/* A dungeon's trip goals, and what to pack: a small heading each inside its row. */
+.trip-heading {
+  margin: 6px 0 0;
+  color: var(--gold-bright);
+  font-family: var(--display);
+  font-size: 18px;
+}
+
+.trip-goals {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trip-goal h4 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.trip-goal[data-met='true'] .qty {
+  color: var(--gold-bright);
+}
+
+/* Five things to choose from, on one line at every width. */
+.pack-grid {
+  grid-template-columns: repeat(5, minmax(48px, 64px));
+}
+
 .panel.idle-run {
   border-color: var(--fire-deep);
 }

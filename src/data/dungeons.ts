@@ -102,6 +102,33 @@ export const DUNGEONS = {
       tripMs: 60_000,
     },
     modifiers: ['slack_tide', 'rich_pickings'],
+    goals: [
+      {
+        id: 'tidepool_cave.trips',
+        name: 'Regular Passenger',
+        text: 'Come home from ten trips.',
+        rule: { kind: 'trips', count: 10 },
+        reward: { coins: 500, bountyPoints: 2 },
+      },
+      {
+        id: 'tidepool_cave.finds',
+        name: 'Beachcomber',
+        text: 'Find one of everything the cave’s creatures carry.',
+        rule: { kind: 'finds' },
+        reward: { coins: 1_000, bountyPoints: 3 },
+      },
+      {
+        id: 'tidepool_cave.packed',
+        name: 'Never Empty-Handed',
+        text: 'Come home from three trips that had something packed for them.',
+        rule: { kind: 'packed', count: 3 },
+        reward: { coins: 500, bountyPoints: 2 },
+      },
+    ],
+    gather: {
+      fish: { item: 'raw_herring', min: 2, max: 4 },
+      herbs: { item: 'sageleaf', min: 2, max: 3 },
+    },
   },
   // The first real landing. Nothing gates it but advice: combat 20 and a stack of fish.
   brinebeards_grotto: {
@@ -205,6 +232,33 @@ export const DUNGEONS = {
         pick: { items: ['captains_coat', 'spyglass'], oneIn: 2 },
       },
     ],
+    goals: [
+      {
+        id: 'brinebeards_grotto.trips',
+        name: 'Season Ticket',
+        text: 'Come home from twenty-five trips.',
+        rule: { kind: 'trips', count: 25 },
+        reward: { coins: 10_000, bountyPoints: 10 },
+      },
+      {
+        id: 'brinebeards_grotto.finds',
+        name: 'Nothing Left to Plunder',
+        text: 'Find one of everything the crew carries, the captain included.',
+        rule: { kind: 'finds' },
+        reward: { coins: 25_000, bountyPoints: 20 },
+      },
+      {
+        id: 'brinebeards_grotto.close',
+        name: 'Ship’s Cat',
+        text: 'Come home from three trips that each left you with a tenth of your hit points or less. Eating later makes it likelier.',
+        rule: { kind: 'closeCalls', count: 3 },
+        reward: { coins: 8_000, bountyPoints: 8 },
+      },
+    ],
+    gather: {
+      fish: { item: 'raw_mackerel', min: 6, max: 10 },
+      herbs: { item: 'sea_holly', min: 6, max: 10 },
+    },
     // Its first clear opens tier 2 (plan S22) and Thistlewood Burrow (by its `unlock`).
     opens: {
       tier: 2,
@@ -337,6 +391,33 @@ export const DUNGEONS = {
         pick: { items: ['thornwood_bow', 'capguard_helm'], oneIn: 2 },
       },
     ],
+    goals: [
+      {
+        id: 'thistlewood_burrow.trips',
+        name: 'A Path Worn In',
+        text: 'Come home from twenty-five trips.',
+        rule: { kind: 'trips', count: 25 },
+        reward: { coins: 20_000, bountyPoints: 10 },
+      },
+      {
+        id: 'thistlewood_burrow.finds',
+        name: 'Everything Not Rooted Down',
+        text: 'Find one of everything carried under the wood.',
+        rule: { kind: 'finds' },
+        reward: { coins: 40_000, bountyPoints: 20 },
+      },
+      {
+        id: 'thistlewood_burrow.close',
+        name: 'Nearly Compost',
+        text: 'Come home from three trips that each left you with a tenth of your hit points or less. Eating later makes it likelier.',
+        rule: { kind: 'closeCalls', count: 3 },
+        reward: { coins: 15_000, bountyPoints: 8 },
+      },
+    ],
+    gather: {
+      fish: { item: 'raw_halibut', min: 8, max: 12 },
+      herbs: { item: 'duskbloom', min: 4, max: 7 },
+    },
     opens: { tier: 3, brings: 'levels 40 to 60 in every skill' },
     // Five rooms in order, each met as one group, and in the sett the king with
     // those he calls (two puffs, a moth, a hound), dealt with first. Each walk

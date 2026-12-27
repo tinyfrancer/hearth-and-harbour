@@ -29,8 +29,8 @@ export interface HouseScene {
   readonly built: readonly string[];
   /** Item ids by the place they stand in. */
   readonly shown: Readonly<Record<string, string>>;
-  /** Dungeon ids whose trophies are won. */
-  readonly trophies: readonly string[];
+  /** How many additions each trophy won has, by the dungeon it is from: 0 for the trophy alone. */
+  readonly trophies: Readonly<Record<string, number>>;
   /** Stars earned, for the chart. */
   readonly stars: number;
 }
@@ -57,10 +57,19 @@ const ORDER: readonly (readonly [string, readonly string[]])[] = [
   ['rug', ['rug']],
   ['table', ['table']],
 ];
-const TROPHIES: Readonly<Record<string, string>> = {
-  tidepool_cave: 'trophy0',
-  brinebeards_grotto: 'trophy1',
-  thistlewood_burrow: 'trophy2',
+const TROPHIES: Readonly<Record<string, number>> = {
+  tidepool_cave: 0,
+  brinebeards_grotto: 1,
+  thistlewood_burrow: 2,
+};
+/**
+ * A trophy's prints, back to front: its plaque once gilded, over the plain one; and the trophy, by
+ * itself or with what joins it for going back.
+ */
+const trophyPrints = (id: string, more: number): string[] => {
+  const at = TROPHIES[id];
+  if (at === undefined) return [];
+  return [...(more > 1 ? [`gilt${at}`] : []), `trophy${at}${more > 0 ? '_more' : ''}`];
 };
 /** The stand's gear, printed 400 dots to the metre, to the house's 44 art pixels. */
 const STAND_SIZE = 0.33;
@@ -255,7 +264,7 @@ function houseIn(scene: HouseScene, time: TimeOfDay): HousePrint {
   if (loft) parts.push('ladder_loft');
   if (cellar) parts.push('ladder_cellar');
   const trophies = built.has('trophy_wall')
-    ? scene.trophies.flatMap((id) => (TROPHIES[id] ? [TROPHIES[id]] : []))
+    ? Object.entries(scene.trophies).flatMap(([id, more]) => trophyPrints(id, more))
     : [];
   const onStand = Object.entries(scene.shown)
     .filter(([spot]) => spot.startsWith(STAND_PREFIX))

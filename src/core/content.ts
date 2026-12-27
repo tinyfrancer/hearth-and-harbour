@@ -341,6 +341,10 @@ export interface DungeonDef {
    * (`dailyModifier`, src/core/progress.ts). Left out or empty, it has none.
    */
   modifiers?: readonly string[];
+  /** What there is to aim for there, trip after trip (src/core/tripGoals.ts), in the order shown. */
+  goals?: readonly TripGoalDef[];
+  /** What a trip home brings besides, when something packed for it gathers (src/core/packing.ts). */
+  gather?: Readonly<Partial<Record<GatherKind, { item: string; min: number; max: number }>>>;
   /**
    * The tier of idle content its first clear opens (`tierUnlocked`), and what
    * that tier will bring, in a line for the menus while it has not come yet.
@@ -385,6 +389,51 @@ export interface ModifierEffects {
   foeSpeed?: number;
   loot?: number;
   coins?: number;
+}
+
+/** What a trip can gather on the way, given the thing to do it with. */
+export type GatherKind = 'fish' | 'herbs';
+
+/**
+ * Something worth packing for a trip (src/core/packing.ts): so many of an item, used up on each
+ * trip that sets out with it, and what it changes about what comes home. Multipliers, 1 for no
+ * change; a new kind of effect is code, a new thing to pack is a row.
+ */
+export interface PackDef {
+  /** The ItemDef id packed, and the row's own id. */
+  id: string;
+  /** How many a trip uses. */
+  qty: number;
+  /** What it is for, in a line. */
+  text: string;
+  /** How much of the usual drops comes home. */
+  loot?: number;
+  /** How often the rare drops turn up. */
+  rare?: number;
+  /** What is gathered there on the way home (`DungeonDef.gather`). */
+  gather?: GatherKind;
+}
+
+/** What a trip goal counts at its dungeon, and how many it asks for. */
+export type TripGoalRule =
+  /** Trips home. */
+  | { kind: 'trips'; count: number }
+  /** Different things found on those met there; every one there is, if `count` is left out. */
+  | { kind: 'finds'; count?: number }
+  /** Trips home on which the hero was down to a tenth of their hit points, or less. */
+  | { kind: 'closeCalls'; count: number }
+  /** Trips home with something packed. */
+  | { kind: 'packed'; count: number };
+
+/** Something to aim for at a dungeon, met once and paid once. */
+export interface TripGoalDef {
+  /** Stable: saves keep it. */
+  id: string;
+  name: string;
+  /** What to do, plainly. */
+  text: string;
+  rule: TripGoalRule;
+  reward: { coins: number; bountyPoints: number };
 }
 
 export interface ModifierDef {
@@ -471,6 +520,8 @@ export type AchievementRule =
    * never met now, kept by whoever earned it, and not listed for anyone else.
    */
   | { kind: 'past' }
+  /** Every trip goal of a dungeon met, or of every dungeon that has any. */
+  | { kind: 'goals'; dungeon?: string }
   /** Trips finished, to one dungeon or to all of them together. */
   | { kind: 'idleRuns'; count: number; dungeon?: string }
   /** Coins in hand at once. */
@@ -542,12 +593,14 @@ export interface FurnishingDef {
   stars?: true;
 }
 
-/** What hangs on the wall once a dungeon has been cleared by hand. */
+/** What hangs on the wall once a dungeon has been cleared, and what joins it for going back. */
 export interface TrophyDef {
   /** The DungeonDef id it comes from. */
   id: string;
   name: string;
   description: string;
+  /** What is added to its plaque, each after so many trips home, fewest first. */
+  more?: readonly { trips: number; name: string; description: string }[];
 }
 
 export interface Content {
@@ -566,10 +619,12 @@ export interface Content {
   dungeons?: Readonly<Record<string, DungeonDef>>;
   /** What a day can do to a dungeon (`DungeonDef.modifiers` names which a dungeon draws). */
   modifiers?: Readonly<Record<string, ModifierDef>>;
+  /** What can be packed for a trip, by item id, in the order it is offered. */
+  packs?: Readonly<Record<string, PackDef>>;
   /** Things to have done, in the order the page lists them. */
   achievements?: Readonly<Record<string, AchievementDef>>;
   /** What can be built in the house, in the order it lists them. */
   house?: Readonly<Record<string, FurnishingDef>>;
-  /** What a first clear hangs on the house's wall, by dungeon id. */
+  /** What a dungeon's trips hang on the house's wall, by dungeon id. */
   trophies?: Readonly<Record<string, TrophyDef>>;
 }

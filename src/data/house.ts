@@ -67,7 +67,8 @@ export const HOUSE = {
   trophy_wall: {
     id: 'trophy_wall',
     name: 'Trophy wall',
-    description: 'A row of plaques. Clear a dungeon and something from it goes up here.',
+    description:
+      'A row of plaques. Clear a dungeon and something from it goes up here, and more if you keep going back.',
     room: 'hall',
     coins: 6_000,
     uses: [
@@ -256,21 +257,57 @@ export const HOUSE = {
   },
 } satisfies Record<string, FurnishingDef>;
 
-/** What a dungeon's first clear hangs on the trophy wall, by dungeon id. */
+/** What a dungeon's first clear hangs on the trophy wall, and what going back adds to it, by dungeon id. */
 export const TROPHIES = {
   tidepool_cave: {
     id: 'tidepool_cave',
     name: 'Old Snapper’s claw',
     description: 'Mounted at a height that makes it look as if you fought the rest of him fairly.',
+    more: [
+      {
+        trips: 25,
+        name: 'His other claw',
+        description: 'He grows them back. You have stopped feeling bad about it.',
+      },
+      {
+        trips: 100,
+        name: 'A gilded plaque',
+        description: 'A hundred trips under the quay. Someone at the harbour chipped in.',
+      },
+    ],
   },
   brinebeards_grotto: {
     id: 'brinebeards_grotto',
     name: 'The Grotto’s wheel',
     description: 'A ship’s wheel, missing one spoke and one ship.',
+    more: [
+      {
+        trips: 25,
+        name: 'Crossed cutlasses',
+        description: 'The crew keep dropping them. It seemed rude to keep handing them back.',
+      },
+      {
+        trips: 100,
+        name: 'A gilded plaque',
+        description: 'A hundred trips to the Grotto. The gold is mostly doubloon.',
+      },
+    ],
   },
   thistlewood_burrow: {
     id: 'thistlewood_burrow',
     name: 'The King’s lantern',
     description: 'Still lit. Nobody has worked out how, and nobody has liked to ask.',
+    more: [
+      {
+        trips: 25,
+        name: 'A ring of glowcaps',
+        description: 'They came up round the plaque by themselves. Dusted on Sundays.',
+      },
+      {
+        trips: 100,
+        name: 'A gilded plaque',
+        description: 'A hundred trips under the wood. The amber in the corners is real.',
+      },
+    ],
   },
 } satisfies Record<string, TrophyDef>;

@@ -32,12 +32,23 @@ import { fightEnded } from '../core/fight';
 import { drinkPotion } from '../core/potions';
 import { dungeonDef, newlyOpened } from '../core/dungeons';
 import { dailyModifier } from '../core/progress';
-import { build, dressAsWorn, furnishingDef, restUp, restXp, show } from '../core/house';
+import {
+  build,
+  dressAsWorn,
+  furnishingDef,
+  isBuilt,
+  restUp,
+  restXp,
+  show,
+  trophyNews,
+} from '../core/house';
 import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../core/idleRun';
+import { choosePack } from '../core/packing';
+import { goalsMetSince } from '../core/tripGoals';
 import { remember, remembered } from '../core/remembered';
 import { firstClearOf, settleRun } from '../core/run';
 import { buyFromStore } from '../core/store';
-import { SLOTS, type AchievementDef, type Content } from '../core/content';
+import { SLOTS, type Content } from '../core/content';
 import { newGame, skillLevel, stat, type Fight, type GameState } from '../core/state';
 import type { SaveService } from '../persistence/SaveService';
 import { memoryPrefs, type Prefs } from '../persistence/Prefs';
@@ -74,6 +85,7 @@ import { fullLook } from './look';
 import { counted, listed } from './format';
 import { menuScreen } from './menuScreen';
 import { titleScreen, type TitleScreen } from './titleScreen';
+import { rewardWords } from './tripExtras';
 import { nowDoing, type NowTarget } from './nowDoing';
 import { skillListView, skillPageView } from './skillsScreen';
 import { entryName, storeView } from './storeScreen';
@@ -272,6 +284,8 @@ export function mountApp(
   /** The away report on screen, until it is dismissed, and the achievements it earned. */
   let away: AwayReport | null = null;
   let awayEarned: string[] = [];
+  /** The trip goals it met and what it added to the trophy wall, in words. */
+  let awayNews: string[] = [];
   /** The rest that time away banked, for the report on screen. */
   let awayRested = 0;
   /** The away report's overlay while it is up: laid over the screen, which is left alone. */
@@ -295,14 +309,14 @@ export function mountApp(
   // Achievements have notes of their own, above the toasts, so an achievement
   // earned by the same moment as a level or the end of a fight hides neither.
   const awards = h('div', { class: 'awards', attrs: { role: 'status' } });
-  /** Say what was just earned: a note each, stacked, gone after a while. */
-  const announce = (earned: readonly AchievementDef[]): void => {
-    const shown = earned.slice(0, AWARDS_SHOWN);
-    const more = earned.length - shown.length;
+  /** Say what was just earned or met: a note each, stacked, gone after a while. */
+  const announce = (notes: readonly { id: string; title: string; text: string }[]): void => {
+    const shown = notes.slice(0, AWARDS_SHOWN);
+    const more = notes.length - shown.length;
     shown.forEach((def, index) => {
       const extra = index === shown.length - 1 && more > 0 ? ` And ${more} more.` : '';
       const note = h('div', { class: 'award', attrs: { 'data-award': def.id } }, [
-        h('p', { class: 'award-name', text: `Achievement: ${def.name}` }),
+        h('p', { class: 'award-name', text: def.title }),
         h('p', { class: 'small', text: `${def.text}${extra}` }),
       ]);
       awards.append(note);
@@ -313,12 +327,20 @@ export function mountApp(
   };
 
   /**
-   * Bring the collection log and achievements up to date with whatever just
-   * happened, live or away, and say what was earned.
+   * Bring the collection log, trip goals and achievements up to date with whatever
+   * just happened, live or away, and say what was earned.
    */
   const takeStockOf = (next: GameState): GameState => {
     const stocked = takeStock(next, content);
-    if (stocked.earned.length > 0) announce(stocked.earned);
+    const notes = [
+      ...stocked.met.map(({ goal }) => ({
+        id: goal.id,
+        title: `Trip goal: ${goal.name}`,
+        text: `${goal.text} It paid ${rewardWords(goal.reward)}.`,
+      })),
+      ...stocked.earned.map(({ id, name, text }) => ({ id, title: `Achievement: ${name}`, text })),
+    ];
+    if (notes.length > 0) announce(notes);
     return stocked.state;
   };
 
@@ -346,6 +368,16 @@ export function mountApp(
     save();
   };
 
+  /** What going back to a dungeon has just added to the trophy wall, a line each. */
+  const wallNews = (before: GameState, after: GameState): string[] =>
+    before.dungeons === after.dungeons
+      ? []
+      : trophyNews(before, after, content).map((name) =>
+          isBuilt(after, 'trophy_wall')
+            ? `New on your trophy wall: ${name}`
+            : `Won for a trophy wall, once you build one: ${name}`,
+        );
+
   /** The title screen while it is up: the game waits behind it, unpaid and unsaved. */
   let titleUp: TitleScreen | null = null;
 
@@ -368,6 +400,7 @@ export function mountApp(
     if (!state) return;
     const result = catchUp(state, ms, content);
     const had = state.achievements.length;
+    const left = state;
     // Paid up to now, but for anything past the 24-hour cap: a dungeon run
     // idle reads its days from the clock as it is.
     const time = now();
@@ -383,6 +416,13 @@ export function mountApp(
     // and everything both earned.
     if (ms >= AWAY_MS && result.report) {
       awayEarned = [...(away ? awayEarned : []), ...state.achievements.slice(had)];
+      awayNews = [
+        ...(away ? awayNews : []),
+        ...goalsMetSince(left, state, content).map(
+          ({ goal }) => `Trip goal: ${goal.name}, for ${rewardWords(goal.reward)}`,
+        ),
+        ...wallNews(left, state),
+      ];
       awayRested = state.house.rested;
       away = result.report;
     } else if (rested > 0 && ms >= AWAY_MS) {
@@ -566,6 +606,7 @@ export function mountApp(
       sendIdle(dungeonId);
     },
     stopIdle: () => act(stopIdleRun(state ?? game)),
+    setPack: (id) => act(choosePack(state ?? game, id, content)),
     today: (dungeonId) => {
       const time = now();
       return dailyModifier(time, dungeonId, content, utcOffset(time));
@@ -1025,11 +1066,13 @@ export function mountApp(
       () => {
         away = null;
         awayEarned = [];
+        awayNews = [];
         awayEl?.remove();
         awayEl = null;
       },
       awayEarned,
       awayRested > 0 ? restedLine(awayRested, state ? restXp(state, content) : 0) : '',
+      awayNews,
     );
     return awayEl;
   };
@@ -1249,6 +1292,11 @@ export function mountApp(
       save();
     }
     sayOpened(before, state);
+    const news = wallNews(before, state);
+    if (news.length > 0) {
+      toast(`${news.join('. ')}.`, AWARD_MS);
+      save();
+    }
     if (before.idleRun && !state.idleRun) {
       const reason = idleRunEnded(before, state, content) ?? 'gone';
       const name = dungeonDef(content, before.idleRun.dungeon)?.name ?? 'the dungeon';

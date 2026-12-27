@@ -29,6 +29,7 @@ const boarded = (look: Record<string, string> = {}) => ({
   look: { beard: 'none', ...look },
   seen: [],
   idleRun: null,
+  tripPack: null,
   house: { built: [], shown: {}, rested: 0 },
 });
 
@@ -340,14 +341,56 @@ describe('migrateGameState', () => {
       dungeons: { tidepool_cave: { clears: 2, bestMs: 90_000 } },
     };
     delete v12.house;
+    delete v12.tripPack;
     const moved = migrateGameState(structuredClone(v12));
     // Everything it held is as it was; the house is there, and empty.
     expect(moved).toEqual({
       ...v12,
       version: GAME_STATE_VERSION,
       house: { built: [], shown: {}, rested: 0 },
+      tripPack: null,
     });
-    expect(GAME_STATE_VERSION).toBe(13);
+  });
+
+  it('brings a version 13 save (the live game before packing) up to date in the middle of a trip', () => {
+    const idleRun = {
+      dungeon: 'tidepool_cave',
+      clock: 5,
+      utcOffset: -300,
+      modifier: 'slack_tide',
+      room: 1,
+      walkMs: 0,
+      hp: 17,
+      playerMs: 1200,
+      foes: [{ id: 'dock_rat', hp: 4, ms: 900 }],
+      runs: 3,
+      kills: 21,
+      coins: 30,
+      loot: { seashells: 4 },
+      eaten: 2,
+      arrows: 0,
+    };
+    const v13: Record<string, unknown> = {
+      ...newGame('Cody', 5),
+      version: 13,
+      dungeons: { tidepool_cave: { clears: 14, idleRuns: 14, modifiers: ['slack_tide'] } },
+      house: { built: ['hearth', 'trophy_wall'], shown: {}, rested: 40 },
+      idleRun,
+    };
+    delete v13.tripPack;
+    expect(migrateGameState(structuredClone(v13))).toEqual({
+      ...v13,
+      version: GAME_STATE_VERSION,
+      tripPack: null,
+      idleRun: { ...idleRun, packed: null, close: false },
+    });
+    const home = { ...v13, idleRun: null };
+    expect(migrateGameState(structuredClone(home))).toEqual({
+      ...home,
+      version: GAME_STATE_VERSION,
+      tripPack: null,
+    });
+    expect(GAME_STATE_VERSION).toBe(14);
   });
 
   it('walks every step in order and stamps the version as it goes', () => {

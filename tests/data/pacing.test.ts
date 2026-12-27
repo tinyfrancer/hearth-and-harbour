@@ -15,6 +15,7 @@ import {
   thievingHour,
   usedWorth,
   madeWorth,
+  value,
 } from './economy';
 import {
   GROTTO_CLEARED,
@@ -451,6 +452,34 @@ describe('what an hour of trips pays', () => {
         expect(day.earned, on).toBeLessThan(bestEarned);
         // Pinned so a change is seen: trips, XP, and coins' worth after the fish, an hour.
         expect([day.runs, day.xp, Math.round(day.earned)], on).toEqual(TRIPS[on]);
+      }
+    },
+    240_000,
+  );
+
+  // Packing takes making the thing first, so it may bring a trip's hour level with the best fight's,
+  // and is worth its price wherever the drops are worth anything (not in the cave, a first errand).
+  it.each([
+    ['tidepool_cave', 1, false],
+    ['brinebeards_grotto', 20, false],
+    ['thistlewood_burrow', 40, true],
+  ] as const)(
+    'is level with it at the most at %s, level %i, whatever is packed',
+    (dungeon, level, tier2) => {
+      const best = bestFightHour(level, tier2).earned;
+      const hours = 4;
+      const packed = (id: string | null): number => {
+        const state = characterAt(level, { seed: 1, food: 100_000, tier2 });
+        const bank = id ? { ...state.bank, [id]: 100_000 } : state.bank;
+        const day = idleHourOf(level, dungeon, { hours, state: { ...state, tripPack: id, bank } });
+        const used = id ? CONTENT.packs![id]!.qty * value(id) * day.runs : 0;
+        return day.earned - used;
+      };
+      const plain = packed(null);
+      for (const id of Object.keys(CONTENT.packs!)) {
+        const earned = packed(id);
+        expect(earned, `${dungeon} ${id}`).toBeLessThan(best * 1.2);
+        if (level > 1) expect(earned, `${dungeon} ${id}`).toBeGreaterThan(plain);
       }
     },
     240_000,

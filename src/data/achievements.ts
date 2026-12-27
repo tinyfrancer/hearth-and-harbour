@@ -240,6 +240,11 @@ const ROWS: Record<string, Row> = {
     text: 'Come home from a hundred trips to dungeons.',
     rule: { kind: 'idleRuns', count: 100 },
   },
+  trip_goals: {
+    name: 'Nothing Left on the List',
+    text: 'Meet every trip goal at every dungeon.',
+    rule: { kind: 'goals' },
+  },
   // Tier 2 (S22), in the same style: firsts by doing, sets worn, levels, a hunt, a rare find.
   deep_water: {
     name: 'Deep Water',

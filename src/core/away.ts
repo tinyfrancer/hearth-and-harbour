@@ -4,6 +4,7 @@ import type { Content } from './content';
 import { newlyOpened } from './dungeons';
 import { fightEnded } from './fight';
 import { idleRunEnded } from './idleRun';
+import { afford, packDef } from './packing';
 import { masteryLevel, skillLevel, stat, type GameState } from './state';
 
 /** The most time away that is ever paid for. */
@@ -44,6 +45,8 @@ export interface AwayReport {
     eaten: number;
     food: string | null;
     arrows: number;
+    /** What was being packed, if it ran out on the way (a PackDef id). */
+    packOut: string | null;
   };
   /**
    * Items gained (or, for something an action uses, lost) by item id. Nothing
@@ -163,6 +166,7 @@ export function catchUp(
     if (ended) stopped = { reason: ended };
     const killed = (at: GameState): number =>
       Object.values(at.bestiary).reduce((sum, record) => sum + record.kills, 0);
+    const pack = packDef(content, state.tripPack);
     dungeon = {
       dungeon: id,
       first: !state.dungeons[id]?.clears && Boolean(after.dungeons[id]?.clears),
@@ -174,6 +178,7 @@ export function catchUp(
       arrows: state.equipment.ammo
         ? state.equipment.ammo.qty - left(after.equipment.ammo, state.equipment.ammo.item)
         : 0,
+      packOut: pack && afford(state.bank, pack) && !afford(after.bank, pack) ? pack.id : null,
     };
   } else if (state.fight) {
     const { monster } = state.fight;

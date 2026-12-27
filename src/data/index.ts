@@ -5,6 +5,7 @@ import { DUNGEON_MODIFIERS, DUNGEONS } from './dungeons';
 import { HOUSE, TROPHIES } from './house';
 import { ITEMS } from './items';
 import { AREAS, MONSTERS } from './monsters';
+import { PACKS } from './packs';
 import { SHOP } from './shop';
 import { SKILLS } from './skills';
 import { STORE } from './store';
@@ -20,6 +21,7 @@ export const CONTENT: Content = {
   store: STORE,
   dungeons: DUNGEONS,
   modifiers: DUNGEON_MODIFIERS,
+  packs: PACKS,
   achievements: ACHIEVEMENTS,
   house: HOUSE,
   trophies: TROPHIES,

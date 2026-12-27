@@ -4,7 +4,7 @@ from inkland import *
 from inkland import LIGHT
 O='out/house';BOX={m[0]:list(map(int,m[1:])) for m in re.findall(r'P\["(\w+)"\]=.*?\},(?:HA|LO|CE),(\d+),(\d+),(\d+),(\d+),\{',open('house.cpp').read(),re.S)}
 BOX.update(shell=[0,360,0,418],ladder_loft=[50,104,104,292]);LIGHT['room']=dict(sun=.80,sky=.30,lamp=.35);LIGHT['dusk']=dict(sun=.0,sky=.27,lamp=.8,moon=.34)
-BOX.update(loft=[18,72,88,142],trophy0=[166,200,158,198],trophy1=[194,228,158,198],trophy2=[220,254,158,198],fire0=[280,324,230,280],fire1=[280,324,230,280],fire2=[280,324,230,280],fire3=[280,324,230,280],ladder_cellar=[50,104,280,405])
+BOX.update(loft=[18,72,88,142],trophy0=[166,200,158,198],trophy1=[194,228,158,198],trophy2=[220,254,158,198],trophy0_more=[164,202,154,200],trophy1_more=[190,231,152,202],trophy2_more=[218,258,152,204],gilt0=[166,200,156,202],gilt1=[193,227,156,202],gilt2=[220,254,156,202],fire0=[280,324,230,280],fire1=[280,324,230,280],fire2=[280,324,230,280],fire3=[280,324,230,280],ladder_cellar=[50,104,280,405])
 def one(n):
     os.makedirs(O,exist_ok=True)
     for a,A,ax,tag,px,E in shots(['./house',n],{'NT':os.environ.get('NT','2')}):

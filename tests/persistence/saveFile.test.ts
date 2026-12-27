@@ -83,6 +83,8 @@ const IDLE = {
   clock: 5,
   utcOffset: 0,
   modifier: null,
+  packed: null,
+  close: false,
   room: 0,
   walkMs: 1000,
   hp: 10,
@@ -299,6 +301,9 @@ describe('save export and import', () => {
           challenges: ['tidepool_cave.quick', 'tidepool_cave.unhurt'],
           modifiers: ['rich_pickings'],
           idleRuns: 40,
+          closeCalls: 2,
+          packed: 7,
+          goals: ['tidepool_cave.trips'],
         },
       },
       run: {
@@ -328,6 +333,7 @@ describe('save export and import', () => {
     });
     const idling: GameState = {
       ...state,
+      tripPack: 'linen',
       action: null,
       health: null,
       idleRun: {
@@ -335,6 +341,8 @@ describe('save export and import', () => {
         clock: 1_700_000_100_000,
         utcOffset: 60,
         modifier: 'slack_tide',
+        packed: 'linen',
+        close: true,
         room: 1,
         walkMs: 0,
         hp: 17,
@@ -625,6 +633,11 @@ describe('save export and import', () => {
       { ...state, action: null, idleRun: { ...IDLE, utcOffset: 15 * 60 } },
       { ...state, action: null, idleRun: { ...IDLE, utcOffset: 1.5 } },
       { ...state, action: null, idleRun: { ...IDLE, modifier: 3 } },
+      { ...state, action: null, idleRun: { ...IDLE, packed: 3 } },
+      { ...state, action: null, idleRun: { ...IDLE, close: undefined } },
+      { ...state, tripPack: 3 },
+      { ...state, dungeons: { tidepool_cave: { clears: 1, goals: ['a', 'a'] } } },
+      { ...state, dungeons: { tidepool_cave: { clears: 1, closeCalls: -1 } } },
       { ...state, action: null, idleRun: { ...IDLE, playerMs: 0 } },
       { ...state, action: null, idleRun: { ...IDLE, loot: { seashells: -1 } } },
       { ...state, action: null, idleRun: { ...IDLE, walkMs: 0 } },
