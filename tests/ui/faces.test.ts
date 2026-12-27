@@ -33,10 +33,6 @@ vi.mock('../../src/art/portraits2', async (original) => {
   };
 });
 
-const { HERO_PORTRAIT2_SAFE, PORTRAIT2_SIZE, portraitScales2 } =
-  await import('../../src/art/portraits2');
-const { HEADER_FACE_CSS, HEADER_FACE_MAX, headerFaceSize } = await import('../../src/ui/face');
-
 let root: HTMLElement;
 let clock: number;
 const saves = () => new LocalStorageSaveService();
@@ -132,45 +128,11 @@ describe('faces in the menus', () => {
     expect(header().querySelector('.portrait2-art')).toBe(kept);
   });
 
-  it('size the header’s face crisp and whole at 1x, 2x, 2.625x and 3x', () => {
-    const safe = HERO_PORTRAIT2_SAFE;
-    const seen: string[] = [];
-    for (const dpr of [1, 2, 2.625, 3]) {
-      const size = headerFaceSize(dpr);
-      // A whole number of device pixels per art pixel, never fewer than the art's smallest face.
-      expect(Number.isInteger(size.scale), `${dpr}`).toBe(true);
-      expect(size.scale).toBeGreaterThanOrEqual(portraitScales2(dpr).mini);
-      expect(size.face).toBeCloseTo((PORTRAIT2_SIZE * size.scale) / dpr, 9);
-      // At least a thumb's tap across, and no taller than the header allows.
-      expect(size.width).toBeGreaterThanOrEqual(HEADER_FACE_CSS - 1e-9);
-      expect(size.height).toBeLessThanOrEqual(HEADER_FACE_MAX + 1e-9);
-      // Whole, or cropped only outside the safe box.
-      const css = size.scale / dpr;
-      expect(size.left).toBeLessThanOrEqual(safe.x * css + 1e-9);
-      expect(size.top).toBeLessThanOrEqual(safe.y * css + 1e-9);
-      expect(size.left + size.width).toBeGreaterThanOrEqual((safe.x + safe.w) * css - 1e-9);
-      expect(size.top + size.height).toBeGreaterThanOrEqual((safe.y + safe.h) * css - 1e-9);
-      seen.push(`${dpr}: ${size.scale} ${size.width.toFixed(1)}x${size.height.toFixed(1)}`);
-    }
-    // 2x and 1x would be 36 and 72 whole; they show the safe box at 72 instead.
-    expect(seen).toEqual([
-      '1: 1 66.0x56.0',
-      '2: 2 66.0x56.0',
-      '2.625: 2 54.9x54.9',
-      '3: 2 48.0x48.0',
-    ]);
-  });
-
-  it('write the header face’s size on its frame and canvas', () => {
+  it('print the header’s face as sharp as the screen, three dots a pixel at most', () => {
     playing();
-    // jsdom's ratio is 1: the face at one device pixel an art pixel, cropped to the safe box.
-    const frame = q('.topbar .who-face .portrait.mini');
-    expect(frame.dataset.scale).toBe('1');
-    expect(frame.style.width).toBe(`${HERO_PORTRAIT2_SAFE.w + 4}px`);
-    expect(frame.style.height).toBe(`${HERO_PORTRAIT2_SAFE.y + HERO_PORTRAIT2_SAFE.h + 4}px`);
-    const mini = frame.querySelector<HTMLCanvasElement>('canvas.portrait2-mini')!;
-    expect(mini.style.width).toBe(`${mini.width}px`);
-    expect(mini.style.marginLeft).toBe(`${-HERO_PORTRAIT2_SAFE.x}px`);
+    const sharp = Math.min(3, window.devicePixelRatio || 1);
+    const mini = q<HTMLCanvasElement>('.topbar .who-face .portrait.mini canvas');
+    expect([mini.width, mini.height]).toEqual([Math.round(56 * sharp), Math.round(56 * sharp)]);
   });
 
   it('show nothing beside a thieving mark while art has no face for it', () => {

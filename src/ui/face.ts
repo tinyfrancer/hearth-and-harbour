@@ -3,10 +3,8 @@ import { h } from './dom';
 import type { DrawnLook } from './look';
 
 /**
- * The frames a face is shown in, by the sizes the art draws faces at
- * (`portrait2` carries each face at 144, 96 and 48 CSS pixels and shows the
- * largest that fits whole): the fight screen's, the lists', and the header's.
- * Each frame is its face plus the gold border, so the face is never cut.
+ * The frames a face is shown in: the fight screen's, the lists', and the
+ * header's. A face fills whichever it is put in (`src/ui/styles.css`).
  */
 export type FaceSize = 'large' | 'small' | 'mini';
 
@@ -44,8 +42,7 @@ export function faceIfDrawn(who: { id: string }, size: FaceSize): HTMLElement | 
 /**
  * The hero's own face, in the look and with the hat and clothes worn. It is
  * labelled for a screen reader ("Your character"), unlike the others, since
- * it may be the only picture of them on the page. In the header (`mini`) it
- * is sized by `headerFaceSize`.
+ * it may be the only picture of them on the page.
  */
 export function heroFace(look: DrawnLook, worn: readonly string[], size: FaceSize): HTMLElement {
   const frame = h('div', { class: `portrait ${size} hero-face`, attrs: { 'data-face': 'hero' } }, [
