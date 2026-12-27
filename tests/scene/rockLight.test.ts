@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { CONTENT } from '../../src/data';
 import { sayingFor } from '../../src/scene/panel';
 import { LAMP_STONE, ROCK_LIGHT_BOX, ROCK_TOP, rockLight } from '../../src/scene/rockLight';
-import { TOWNSFOLK2_AT } from '../../src/scene/town2Folk';
+import { TOWNSFOLK2_AT } from '../../src/scene/town2';
 
 const everySecond = (kept: boolean): number[] =>
   Array.from({ length: 600 }, (_, i) => rockLight(1_700_000_000_000 + i * 1000, 'dusk', kept));
