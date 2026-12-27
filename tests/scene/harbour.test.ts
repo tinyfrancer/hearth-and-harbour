@@ -1,3 +1,4 @@
+import { forgetRemembered } from '../../src/scene/remember';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOWN2_H, TOWN2_TILE, TOWN2_W } from '../../src/art/town2/town';
 import { newGame, type GameState } from '../../src/core/state';
@@ -27,6 +28,7 @@ beforeEach(() => {
   appNow = 1_700_000_000_000;
   character = newGame('Cody', 0);
   resetTown();
+  forgetRemembered();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -255,6 +257,7 @@ describe('a new save’s first look at the town', () => {
     // A reload: the page forgets everything, the save does not.
     view.el.remove();
     resetTown();
+    forgetRemembered();
     const again = shown(keeping());
     await painted(again, 100);
     const before = heroAt();
@@ -271,6 +274,7 @@ describe('a new save’s first look at the town', () => {
     await painted(view, 200);
     view.el.remove();
     resetTown();
+    forgetRemembered();
     const again = shown(shellSpy());
     await painted(again, 200);
     const before = heroAt();
