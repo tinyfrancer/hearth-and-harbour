@@ -22,6 +22,7 @@ import {
 } from './combat';
 import type { Content, DungeonDef, DungeonFoe, ModifierEffects } from './content';
 import { dungeonDef } from './dungeons';
+import { leftInBoat } from './boat';
 import { firstClearOf } from './run';
 import { combatStyle, equipmentTotals } from './equipment';
 import { afford, packDef } from './packing';
@@ -532,6 +533,9 @@ function walkIdle(
       for (const { item, qty } of firstClearOf(dungeon, content))
         next.bank[item] = (next.bank[item] ?? 0) + qty;
     }
+    const left = leftInBoat(next, finished, content);
+    if (left.length > 0)
+      next.bank = { ...next.bank, ...Object.fromEntries(left.map((id) => [id, 1])) };
   }
   if (paid) {
     next.coins = (next.coins ?? state.coins) + paid.coins - state.coins;

@@ -17,7 +17,7 @@ export const INK_DOTS = 3;
  * (`vercel.json`, `public/sw.js`), so when any print changes this goes up, here
  * and in the service worker, and all of them are asked for afresh.
  */
-export const PRINTING = 1;
+export const PRINTING = 2;
 
 /** Where the prints are, beside the page. */
 export const inkUrl = (path: string): string =>

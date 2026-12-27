@@ -68,6 +68,8 @@ export function idleHourOf(
     ...fresh,
     rng: seedFrom(seed),
     dungeons: { ...fresh.dungeons, [dungeon]: { clears: 1 } },
+    // What turns up in the boat does so once ever: no part of what an hour is worth.
+    collection: [...fresh.collection, ...(content.boat ?? []).map(({ item }) => item)],
   };
   const begun = startIdleRun(start, dungeon, content, START, 0);
   if (!begun.ok) throw new Error(begun.reason);

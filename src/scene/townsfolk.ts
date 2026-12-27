@@ -20,6 +20,12 @@ export const SMITH: Use = {
     'Fire’s at its best after dark. So am I, though nobody’s ever stayed up to check.',
     'Mind the sparks. They don’t mind you.',
   ],
+  knows: [
+    {
+      item: 'lamp_stone',
+      line: 'Whoever squared that stone knew their trade. The lamp’s neat work. Better than neat.',
+    },
+  ],
   button: { label: 'Go to Smithing', opens: { skill: 'smithing' } },
   portrait: 'smith',
 };
@@ -59,12 +65,16 @@ export const ALEWIFE: Use = {
   name: 'Hesta Crane, alewife',
   lines: [],
   says: [
+    'My brother went inland to guard carts. He writes. Well, he writes that he’s going to write.',
     'The ale’s brewed out the back. So is the stew. Don’t ask which barrel is which.',
     'First drink’s a welcome. Second’s a habit. Third, you’re singing, and I charge extra for that.',
     'The captain runs a tab. The tab runs to two pages and a map of somewhere.',
     'Odo comes in black to the elbows. I keep a stool by the door just for him, and a cloth on it.',
   ],
-  duskSays: ['Can’t stop, love. Half the harbour’s in there and the other half’s on its way.'],
+  duskSays: [
+    'Can’t stop, love. Half the harbour’s in there and the other half’s on its way.',
+    'Pascoe says the soup’s good up the shore. I told him he could walk home, then.',
+  ],
   portrait: 'alewife',
 };
 
@@ -73,10 +83,17 @@ export const MARKET: Use = {
   lines: [],
   says: [
     'Eggs, herbs and news, and the news is fresher than the eggs.',
+    'Sold a bolt of red cloth to some lads from up the shore. For rags, they said. Good cloth, too.',
     'Mags has the stall. I have the basket. The basket goes where the people are.',
     'A gull had a whole loaf off me on Tuesday. Came back for the butter, bold as brass.',
   ],
   duskSays: ['Last of the herbs going cheap. They’ll keep, they say. They won’t.'],
+  knows: [
+    {
+      item: 'red_rag',
+      line: 'That’s my red cloth, that is. Tuppence a yard, and look what they’ve done to the hem.',
+    },
+  ],
   portrait: 'market',
 };
 
@@ -86,6 +103,7 @@ export const DOCKER: Use = {
   says: [
     'Lift with your legs, not your back, and never with your pride.',
     'Them crates are bound for somewhere warmer. I’m bound for nowhere till they’re stacked.',
+    'A crate came down the shore marked WET BOOT. Soup bowls, every one chipped. Hesta kept them.',
     'Tide comes in, tide goes out. Forty years I’ve watched it and it still won’t take a hint.',
     'That ship’s not loaded or unloaded a thing in a month. Pays to notice what isn’t happening.',
   ],
@@ -102,7 +120,16 @@ export const ELDER: Use = {
     'There was a light on that rock once, before the face. Ask me about it some time. Not now.',
     'Mind the captain. Not because he’s wicked. Because he owes me a shilling.',
   ],
-  duskSays: ['Stars are out. I’ve counted them. There’s one missing, but I shan’t say which.'],
+  duskSays: [
+    'Stars are out. I’ve counted them. There’s one missing, but I shan’t say which.',
+    'My people kept lights, a long way back. It’s where the name’s from. No, I don’t know what for.',
+  ],
+  knows: [
+    {
+      item: 'lamp_stone',
+      line: 'Where did you get that stone? No, don’t say. Put it on a shelf, and look out to sea after dark.',
+    },
+  ],
   portrait: 'elder',
 };
 
@@ -111,11 +138,21 @@ export const FERRYMAN: Use = {
   name: 'Pascoe, ferryman',
   lines: [],
   says: [
+    'I row up the shore as well, to an inn called the Wet Boot. The last one sang the whole way. Badly.',
     'Where to? I row anywhere the water goes, and back again, which is the important bit.',
     'First time out? The little cave under the quay. Mind the old snapper: it bites slow, but it bites.',
     'Pay? Bring me back a good story. And your boots, ideally. Both of them.',
   ],
-  duskSays: ['Rowing by lantern light. Sit still and keep your hands in the boat.'],
+  duskSays: [
+    'Rowing by lantern light. Sit still and keep your hands in the boat.',
+    'Quiet out by the rock tonight. I say that, and then I row round it anyway.',
+  ],
+  knows: [
+    {
+      item: 'red_rag',
+      line: 'Found that rag in the bottom of the boat, did you? Keep it. He’s got plenty, that one.',
+    },
+  ],
   chart: true,
   portrait: 'ferryman',
 };

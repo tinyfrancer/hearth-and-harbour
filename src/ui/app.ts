@@ -5,6 +5,7 @@ import { takeStock } from '../core/achievements';
 import { advance, missingInput, startAction, stopAction } from '../core/actions';
 import { catchUp, type AwayReport } from '../core/away';
 import { sell } from '../core/bank';
+import { boatNews } from '../core/boat';
 import {
   bountyReady,
   bountyReward,
@@ -388,6 +389,12 @@ export function mountApp(
             : `Won for a trophy wall, once you build one: ${name}`,
         );
 
+  /** What turned up in the bottom of the boat, in words. */
+  const boatWords = (before: GameState, after: GameState): string[] =>
+    boatNews(before, after, content).map(
+      (id) => `In the bottom of the boat: a ${content.items[id]?.name.toLowerCase() ?? id}`,
+    );
+
   /** The title screen while it is up: the game waits behind it, unpaid and unsaved. */
   let titleUp: TitleScreen | null = null;
 
@@ -432,6 +439,7 @@ export function mountApp(
           ({ goal }) => `Trip goal: ${goal.name}, for ${rewardWords(goal.reward)}`,
         ),
         ...wallNews(left, state),
+        ...boatWords(left, state),
       ];
       awayRested = state.house.rested;
       away = result.report;
@@ -1325,7 +1333,7 @@ export function mountApp(
       save();
     }
     sayOpened(before, state);
-    const news = wallNews(before, state);
+    const news = [...wallNews(before, state), ...boatWords(before, state)];
     if (news.length > 0) {
       toast(`${news.join('. ')}.`, AWARD_MS);
       save();

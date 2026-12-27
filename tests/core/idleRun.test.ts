@@ -154,7 +154,9 @@ describe('sending the hero on trips to a dungeon', () => {
 
 describe('trips, event by event', () => {
   it('runs the rooms over and over: kills in the bestiary, its drops in the bank, runs counted', () => {
-    const start = sent(cleared(1, CAVE), CAVE);
+    // What turns up in the boat is nobody's drop: found already.
+    const collection = CONTENT.boat!.map(({ item }) => item);
+    const start = sent({ ...cleared(1, CAVE), collection }, CAVE);
     const after = advance(start, HOUR, CONTENT);
     expect(after.idleRun).not.toBeNull();
     const done = runs(after, CAVE);

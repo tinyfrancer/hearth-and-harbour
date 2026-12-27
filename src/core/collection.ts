@@ -47,7 +47,7 @@ export interface CollectionSource {
 /**
  * Where everything in the tables comes from, as the log lists it: what is
  * gathered, what is made, what each monster drops, what each mark gives up,
- * what bounty points buy, what each dungeon gives, and what only coins buy. An item
+ * what bounty points buy, what each dungeon gives, what is left in the boat, and what only coins buy. An item
  * that comes from several places is listed under each.
  */
 export function collectionSources(content: Content): CollectionSource[] {
@@ -91,6 +91,11 @@ export function collectionSources(content: Content): CollectionSource[] {
     // "?" until found) so the log's count does not jump when it opens.
     add(`dungeon:${dungeon.id}`, dungeonName(dungeon), dungeon.loot);
   }
+  add(
+    'boat',
+    'The bottom of the boat',
+    (content.boat ?? []).map(({ item }) => item),
+  );
   // The store mostly sells what can be made, to get a new player going; it
   // has a heading only for what it alone sells.
   const elsewhere = new Set(sources.flatMap((source) => source.items));

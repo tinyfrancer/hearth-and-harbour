@@ -1082,4 +1082,19 @@ export const ITEMS = {
       effect: { kind: 'xp', percent: 20 },
     },
   },
+  // Left in the bottom of the boat (src/data/boat.ts), for the shelf: no use but to look at.
+  red_rag: {
+    id: 'red_rag',
+    name: 'Red rag',
+    description:
+      'Knotted to fit an arm, and lost by whoever’s arm it was. Good cloth, badly treated.',
+    value: 12,
+  },
+  lamp_stone: {
+    id: 'lamp_stone',
+    name: 'Dressed stone',
+    description:
+      'Cut square and smoothed by the sea, with a small lamp carved in one face. It came off something bigger.',
+    value: 40,
+  },
 } satisfies Record<string, ItemDef>;
