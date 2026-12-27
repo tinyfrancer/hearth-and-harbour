@@ -30,6 +30,8 @@ export interface TitleOptions {
   hero?: { look: Partial<Look>; worn: readonly string[] } | null;
   /** The app's clock at the moment the title is shown. */
   now: number;
+  /** A small control for the top corner, which is not a tap to begin. */
+  corner?: HTMLElement;
   /** Begin (no game) or continue (a game). */
   go(): void;
 }
@@ -51,7 +53,14 @@ interface Scene {
   dispose(): void;
 }
 
-export function titleScreen({ name, awayMs, hero = null, now, go }: TitleOptions): TitleScreen {
+export function titleScreen({
+  name,
+  awayMs,
+  hero = null,
+  now,
+  corner,
+  go,
+}: TitleOptions): TitleScreen {
   const fresh = name === null;
   const button = h(
     'button',
@@ -84,9 +93,13 @@ export function titleScreen({ name, awayMs, hero = null, now, go }: TitleOptions
       class: 'title-screen',
       attrs: { 'data-title': fresh ? 'new' : 'continue' },
       // With no game yet, a tap anywhere begins.
-      on: { click: (event) => fresh && event.target !== button && go() },
+      on: {
+        click: ({ target }) => {
+          if (fresh && target !== button && !corner?.contains(target as Node)) go();
+        },
+      },
     },
-    [words, menu],
+    [words, menu, corner],
   );
 
   let scene: Scene | null = null;

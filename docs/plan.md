@@ -79,8 +79,9 @@ Opening, the tavern and its people, a short quest chain leading to the Grotto, t
 **S20. Daily rhythm**
 Notice-board tasks, rotating shop stock, visiting trader. (The rested bonus came with the house, S18.)
 
-**S21. Sound and polish**
+**S21. Sound and polish** (sound DONE, Dec 2026)
 Harvest the synthesised audio; cues and ambience; menu feel; balance simulation pass across tier 1 and the Grotto.
+How the sound works: every cue is a recipe (`src/audio/cues.ts`), every place a background (`places.ts`), and `heard.ts` reads both off the state before and after, so no rule knows about sound. The choices are kept in the menus' preferences, never in the save. No music.
 
 ## Phase 4: The rest of version 1 (Milestone D: three dungeons, four tiers)
 

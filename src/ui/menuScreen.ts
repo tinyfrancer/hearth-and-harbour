@@ -12,6 +12,8 @@ export interface MenuActions {
   deleteCharacter(): void;
   /** Back to the title screen (the game is saved first). */
   showTitle(): void;
+  /** What there is to choose about the sound (`soundControls`). */
+  sound: HTMLElement;
 }
 
 /**
@@ -78,6 +80,7 @@ export function menuScreen(current: () => GameState, actions: MenuActions): HTML
 
   return h('div', { class: 'stack' }, [
     button('Title screen', actions.showTitle),
+    actions.sound,
     save,
     importPanel({ replacing: name, onImport: actions.importSave }),
     remove,

@@ -1,4 +1,6 @@
 import { tabIcon } from '../art/icons';
+import { GameSound, type Speaker } from '../audio/gameSound';
+import type { Whereabouts } from '../audio/heard';
 import { takeStock } from '../core/achievements';
 import { advance, missingInput, startAction, stopAction } from '../core/actions';
 import { catchUp, type AwayReport } from '../core/away';
@@ -53,6 +55,7 @@ import { newGame, skillLevel, stat, type Fight, type GameState } from '../core/s
 import type { SaveService } from '../persistence/SaveService';
 import { memoryPrefs, type Prefs } from '../persistence/Prefs';
 import { awayReportOverlay } from './awayReport';
+import { townTime } from '../scene/daylight';
 import { townView } from '../scene/townView';
 import { bankView } from './bankScreen';
 import { isBankSort, type BankView } from './bankOrder';
@@ -88,6 +91,7 @@ import { titleScreen, type TitleScreen } from './titleScreen';
 import { rewardWords } from './tripExtras';
 import { nowDoing, type NowTarget } from './nowDoing';
 import { skillListView, skillPageView } from './skillsScreen';
+import { soundControls } from './sound';
 import { entryName, storeView } from './storeScreen';
 import { TABS, type TabId } from './tabs';
 import type { ShellRequest, View } from './view';
@@ -103,6 +107,8 @@ export interface AppDeps {
    * (src/main.ts). Left out (the tests), the app opens straight on the game.
    */
   title?: boolean;
+  /** What the game is heard through (src/main.ts makes it); left out, it is silent. */
+  speaker?: Speaker;
   /**
    * The phone's offset from UTC at a moment, in minutes ahead (London in
    * summer is 60): the day's dungeon modifiers change at local midnight. The
@@ -223,10 +229,13 @@ export function mountApp(
     now,
     prefs = memoryPrefs(),
     title = false,
+    speaker,
     utcOffset = phoneUtcOffset,
   }: AppDeps,
 ): App {
   let state: GameState | null = saves.load();
+  const sound = new GameSound(prefs, content, speaker);
+  const soundAt = soundControls(sound);
   /** The Dungeons card's rows the player left open on this phone (a preference, not the save). */
   const openRows = (): Set<string> =>
     new Set((prefs.get(OPEN_ROWS_PREF) ?? '').split(',').filter(Boolean));
@@ -311,6 +320,7 @@ export function mountApp(
   const awards = h('div', { class: 'awards', attrs: { role: 'status' } });
   /** Say what was just earned or met: a note each, stacked, gone after a while. */
   const announce = (notes: readonly { id: string; title: string; text: string }[]): void => {
+    if (notes.length > 0) sound.news('award');
     const shown = notes.slice(0, AWARDS_SHOWN);
     const more = notes.length - shown.length;
     shown.forEach((def, index) => {
@@ -425,6 +435,7 @@ export function mountApp(
       ];
       awayRested = state.house.rested;
       away = result.report;
+      sound.welcome();
     } else if (rested > 0 && ms >= AWAY_MS) {
       // Nothing was left running, so there is no report to say it in.
       toast(restedLine(state.house.rested, restXp(state, content)), AWARD_MS);
@@ -463,6 +474,7 @@ export function mountApp(
    * card tapped low on a long page should still be under the thumb after.
    */
   const act = (next: GameState): void => {
+    sound.did(state, next);
     state = next;
     save();
     redrawInPlace();
@@ -474,6 +486,7 @@ export function mountApp(
    */
   const actFromTown = (next: GameState): void => {
     if (tab !== 'town') return act(next);
+    sound.did(state, next);
     state = next;
     save();
   };
@@ -761,6 +774,7 @@ export function mountApp(
             save();
             showTitle();
           },
+          sound: soundAt.panel,
         }),
       };
     }
@@ -1156,6 +1170,7 @@ export function mountApp(
       h('header', { class: 'topbar' }, [
         h('h1', { text: tab === 'character' && house ? 'Your house' : current.label }),
         h('span', { class: 'who', text: state.name }),
+        soundAt.corner,
         // Their own face beside their name, in what they wear, on every tab: a tap
         // opens the sheet. (The scene's tests tap the scene's own canvas, so a
         // canvas in the header is no trouble to them.)
@@ -1226,11 +1241,28 @@ export function mountApp(
     syncTownDot();
   };
 
-  /** Every frame: the game's step, then the strip, which shows wherever the game is. */
+  /** Where the player is, as far as the ear goes. */
+  const whereabouts = (): Whereabouts => {
+    const at = (page: Whereabouts['page'], skill: string | null = null): Whereabouts => ({
+      page,
+      skill,
+      dusk: townTime() === 'dusk',
+    });
+    if (titleUp || !state) return at('title');
+    if (tab === 'town') return at('town');
+    if (tab === 'character' && house) return at('house');
+    if (tab !== 'skills') return at('menus');
+    if (combatPage === 'fight') return at('fight');
+    if (combatPage === 'areas') return at('dungeons');
+    return openSkill && !combatPage ? at('skill', openSkill) : at('menus');
+  };
+
+  /** Every frame: the game's step, then the strip, which shows wherever the game is, and its sound. */
   const tick = (): void => {
     const time = now();
     step(time);
     if (state && doing.el.isConnected) doing.update(state, time);
+    sound.frame(whereabouts(), state);
   };
 
   const step = (time: number): void => {
@@ -1273,6 +1305,7 @@ export function mountApp(
     }
     const before = state;
     state = takeStockOf(advance(state, elapsed, content));
+    sound.time(before, state, whereabouts());
     // What changed is said in a toast; which screens it changes is theirs to
     // say (`View.stale`), so a kill or a level never rebuilds a screen it
     // does not touch.
@@ -1367,6 +1400,7 @@ export function mountApp(
       awayMs: state ? Math.max(0, now() - state.savedAt) : null,
       hero: state && { look: fullLook(state.look), worn: wornItemIds(state) },
       now: now(),
+      corner: soundAt.corner,
       go: () => {
         titleUp?.dispose();
         titleUp = null;
@@ -1376,6 +1410,12 @@ export function mountApp(
     });
     root.replaceChildren(titleUp.el);
   }
+
+  // After whatever the button does, so that a deed's own sound comes first and is the only one.
+  root.addEventListener('click', (event) => {
+    const pressed = event.target instanceof Element && event.target.closest('button, summary');
+    if (pressed) sound.pressed(pressed.matches('.tab, .back'));
+  });
 
   if (title) {
     showTitle();

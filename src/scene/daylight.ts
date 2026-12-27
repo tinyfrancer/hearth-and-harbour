@@ -22,3 +22,15 @@ export function other(time: TimeOfDay): TimeOfDay {
 export function paletteFor(time: TimeOfDay): Palette {
   return time === 'day' ? DAY : DUSK;
 }
+
+/** Day or dusk chosen with the sun-and-moon button, for this session; null follows the clock. */
+let chosen: TimeOfDay | null = null;
+
+export function chooseTime(time: TimeOfDay | null): void {
+  chosen = time;
+}
+
+/** Whether it is day or dusk in town, as the player has it. */
+export function townTime(): TimeOfDay {
+  return chosen ?? timeOfDayAt(new Date().getHours());
+}
