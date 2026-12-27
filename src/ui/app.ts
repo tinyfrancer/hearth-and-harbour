@@ -55,7 +55,8 @@ import { newGame, skillLevel, stat, type Fight, type GameState } from '../core/s
 import type { SaveService } from '../persistence/SaveService';
 import { memoryPrefs, type Prefs } from '../persistence/Prefs';
 import { awayReportOverlay } from './awayReport';
-import { townTime, townView } from '../scene/townView';
+import { townTime } from '../scene/daylight';
+import { townView } from '../scene/townView';
 import { bankView } from './bankScreen';
 import { isBankSort, type BankView } from './bankOrder';
 import { bountiesView, type BountyActions } from './bountyScreen';

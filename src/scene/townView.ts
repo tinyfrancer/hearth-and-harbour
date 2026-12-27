@@ -4,7 +4,7 @@ import type { Content } from '../core/content';
 import type { GameState } from '../core/state';
 import { h } from '../ui/dom';
 import type { Shell, View } from '../ui/view';
-import { other, timeOfDayAt, type TimeOfDay } from './daylight';
+import { chooseTime, other, townTime } from './daylight';
 import { closePanel, startPlay, visitsTo, type Play } from './play';
 import { loadingScene } from './loadingScene';
 import { sayingFor } from './panel';
@@ -52,9 +52,6 @@ import {
  */
 let play: Play | null = null;
 
-/** Day or dusk chosen with the sun-and-moon button, for this session; null follows the clock. */
-let chosen: TimeOfDay | null = null;
-
 /**
  * Whether the first visit's pan (the camera out to the boat and back) has
  * been weighed this page. Once it has played, or the chart has been opened,
@@ -79,9 +76,6 @@ export const FERRYMAN_AWAY =
 
 /** Where the boat leaves from and lands: on the quay beside it, looking at it (24-pixel tiles). */
 export const BOAT_LANDING: Cell = BOAT_LANDING2;
-
-/** Whether it is day or dusk in town, as the player has it. */
-export const townTime = (): TimeOfDay => chosen ?? timeOfDayAt(new Date().getHours());
 
 // The town is worked out in a worker as soon as the page has loaded, so it is
 // usually ready before the Town tab is first opened. Only where there are
@@ -248,9 +242,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
       },
       light: {
         current: townTime,
-        flip: () => {
-          chosen = other(townTime());
-        },
+        flip: () => chooseTime(other(townTime())),
       },
       press: (opens) => {
         // Coming back to town should not find the panel still open over the square.
@@ -459,7 +451,7 @@ export function townView(state: GameState, content: Content, shell?: Shell): Vie
 /** Puts the hero back at the start with nothing open. For tests. */
 export function resetTown(): void {
   play = null;
-  chosen = null;
+  chooseTime(null);
   panned = false;
   forget2();
 }
