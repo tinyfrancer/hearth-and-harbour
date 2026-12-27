@@ -97,7 +97,7 @@ export function firstStepsCard(
       ]),
       h('p', {
         class: 'small',
-        text: `${dungeon.name} is a short first dungeon, there to learn the ropes: walking, fighting and eating. Take the rowing boat from the quay in town.`,
+        text: `${dungeon.name} is a short first trip. Take the rowing boat from the quay in town: your hero goes on their own and brings home what they find.`,
       }),
       h('div', { class: 'row' }, [
         button('To the harbour', go, 'primary'),

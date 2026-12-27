@@ -56,13 +56,12 @@ describe('the harbour chart', () => {
     }
   });
 
-  it('mid-game: the cave cleared with its best time, the grotto the one to go to next', () => {
-    const state = { ...fresh(), dungeons: { tidepool_cave: { clears: 2, bestMs: 84_000 } } };
+  it('mid-game: the cave cleared, the grotto the one to go to next', () => {
+    const state = { ...fresh(), dungeons: { tidepool_cave: { clears: 2 } } };
     const l = byId(state);
     expect(l.tidepool_cave).toMatchObject({
       state: 'cleared',
       clears: 2,
-      bestMs: 84_000,
       rowable: true,
     });
     expect(firstPick(landings(state, CONTENT, map))).toBe('brinebeards_grotto');

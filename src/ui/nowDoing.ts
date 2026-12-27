@@ -1,4 +1,3 @@
-import { FIGURE2_H } from '../art/character2';
 import { actionDuration } from '../core/actions';
 import { monsterDef, playerCombat } from '../core/combat';
 import type { Content } from '../core/content';
@@ -6,32 +5,13 @@ import { dungeonDef } from '../core/dungeons';
 import { modifierDef } from '../core/progress';
 import { bankCount, type GameState } from '../core/state';
 import type { Prefs } from '../persistence/Prefs';
-import { workStage } from './atWork';
+import { STAGE_H, workStage } from './atWork';
 import { bar } from './bar';
 import { h, setText } from './dom';
 import { formatNumber } from './format';
 
-/**
- * Device pixels to an art pixel for the hero in the strip: the fewest whole
- * ones that show him at least 0.6 CSS pixels an art pixel, but never so many
- * that he stands taller than `STRIP_TALLEST` CSS pixels. He fills his
- * canvas's height (his hair to his soles, `FIGURE2_H`), so that sets the
- * strip's. Two at 3x (48 CSS tall) and at 2.625x (55); one at 1x (72, a
- * desktop, where nothing smaller is whole).
- *
- * At 2x the only whole sizes are 36 and 72 CSS: wave 15 chose 72, which made
- * the strip 75 tall on a 2x phone against 55 at 3x (wave 16: "cap it
- * sensibly"); the cap brings him back to 36 there, the strip to its 52
- * minimum, the same as on a 3x phone. At 3.5x two (41).
- */
-export function stripScale(dpr: number): number {
-  const least = Math.max(1, Math.ceil(STRIP_LEAST * dpr - 1e-9));
-  const most = Math.max(1, Math.floor((STRIP_TALLEST * dpr) / FIGURE2_H + 1e-9));
-  return Math.min(least, most);
-}
-const STRIP_LEAST = 0.6;
-/** The tallest the hero stands in the strip, in CSS pixels. */
-export const STRIP_TALLEST = 56;
+/** How tall the picture in the strip is, in CSS pixels. */
+export const STRIP_TALLEST = 64;
 
 /** The strip folded to a slim bar, on this device (a preference, never the save). */
 export const STRIP_FOLDED_PREF = 'strip-folded';
@@ -56,7 +36,7 @@ function said(
     const dungeon = dungeonDef(content, idle.dungeon);
     const rooms = dungeon?.idle?.rooms.length ?? 0;
     const modifier = idle.modifier ? modifierDef(content, idle.modifier)?.name : undefined;
-    const runs = `${formatNumber(idle.runs)} ${idle.runs === 1 ? 'run' : 'runs'}`;
+    const runs = `${formatNumber(idle.runs)} ${idle.runs === 1 ? 'trip' : 'trips'}`;
     const where =
       idle.foes.length > 0
         ? `Fighting, ${idle.room + 1} of ${rooms}`
@@ -69,7 +49,7 @@ function said(
     const whole = room ? room.foes.reduce((sum, id) => sum + (cast.get(id) ?? 0), 0) : 0;
     const left = idle.foes.reduce((sum, foe) => sum + foe.hp, 0);
     return {
-      line: `Running ${dungeon?.name ?? 'a dungeon'} idle`,
+      line: `Away at ${dungeon?.name ?? 'a dungeon'}`,
       detail: [where, runs, ...(modifier ? [modifier] : [])].join(' · '),
       fraction: idle.foes.length > 0 && whole > 0 ? Math.max(0, 1 - left / whole) : 0,
       target: { kind: 'dungeons' },
@@ -129,9 +109,8 @@ export function nowDoing(
   go: (target: NowTarget) => void,
   prefs?: Prefs,
 ): NowDoing {
-  const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
   // Fitted to the work under way: as wide as this loop and its prop, no wider.
-  const stage = workStage(content, stripScale(dpr) / dpr, true, {}, true);
+  const stage = workStage(content, STRIP_TALLEST / STAGE_H, true, {}, true);
   const line = h('span', { class: 'now-line' });
   const detail = h('span', { class: 'now-detail small muted' });
   const progress = bar('action', 'Progress');

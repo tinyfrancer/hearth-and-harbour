@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { WALK2_FRAMES, WALK2_STRIDE } from '../../src/art/character2';
+import { WALK2_FRAMES, WALK2_STRIDE } from '../../src/art/figures';
 import { TOWN2_TILE } from '../../src/art/town2/town';
 import { heroPose, strideFrame, walkFacing, type Pose2 } from '../../src/scene/figures2';
 import { advancePlay, startPlay, tapAt, wayAfter, type Play, type Way } from '../../src/scene/play';

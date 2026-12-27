@@ -1,0 +1,16 @@
+{
+  "dock_rat": [40, 20, 0],
+  "sand_crab": [41, 26, 0],
+  "smuggler": [28, 64, 0],
+  "giant_crab": [69, 50, 0],
+  "deckhand": [24, 70, 0],
+  "powder_monkey": [26, 70, 0],
+  "ships_parrot": [17, 33, 0],
+  "old_snapper": [84, 43, 0],
+  "brinebeard": [54, 104, 0],
+  "spore_puff": [23, 22, 0],
+  "cap_guard": [32, 65, 0],
+  "bramble_hound": [49, 48, 0],
+  "lantern_moth": [24, 39, 2],
+  "badger_king": [76, 84, 0]
+}

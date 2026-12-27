@@ -1,18 +1,17 @@
 /*
  * The harbour chart on screen: lane B's map, each landing on it with its
  * marker (and its emblem), a button over each (48 px at the least), and
- * under the map the landing picked. Wave 18: everything a player decides by
- * is in view on a phone without scrolling (390 x 844, and 360 x 740): the
- * map, cropped from above and below (never shrunk) round the landing picked;
- * the dungeon's seal, name and state; today's modifier with its icon and
- * what it does; its challenges as a row of medals (tap one for its words);
- * the level it is meant for; and Row out / Send him in. The rest (its line,
- * clears and best time, what to bring) scrolls in a box of its own with a
- * cue while there is more. A dotted route lays itself out from home to the
- * landing picked, the rowboat at its head, timed by the time passed in.
- * Everything on the map is drawn on one canvas at whole device pixels over
- * the map's own; the buttons are only where a thumb lands. Plain DOM over
- * the town; no browser dialogs.
+ * under the map the landing picked. Everything a player decides by is in view
+ * on a phone without scrolling (390 x 844, and 360 x 740): the map, cropped
+ * from above and below (never shrunk) round the landing picked; the
+ * dungeon's seal, name and state; today's modifier with its icon and what it
+ * does; the level it is meant for; and the way to send the hero there or call
+ * them home. The rest (its line, its trips, what to bring) scrolls in a box
+ * of its own with a cue while there is more. A dotted route lays itself out
+ * from home to the landing picked, the rowboat at its head, timed by the time
+ * passed in. Everything on the map is drawn on one canvas at whole device
+ * pixels over the map's own; the buttons are only where a thumb lands. Plain
+ * DOM over the town; no browser dialogs.
  */
 import { artH, artW } from '../art/town2/raster';
 import { lay as layImage } from './draw';
@@ -21,7 +20,6 @@ import type { Content } from '../core/content';
 import type { GameState } from '../core/state';
 import { button, h } from '../ui/dom';
 import { firstPick, landings, levelWarning, routeShown, whatToBring, type Landing } from './chart';
-import { runTime } from './dungeon';
 import {
   chartBoat,
   chartDot,
@@ -30,22 +28,12 @@ import {
   chartPennant,
   chartRoute,
   chartSeal,
-  challengeMedal,
-  CHALLENGE_MEDAL_FRAME_MS,
-  CHALLENGE_MEDAL_FRAMES,
   harbourChart,
   modifierIcon,
   PENNANT_FRAME_MS,
   type ChartPiece,
 } from './fromLaneB';
-import {
-  challengeDone,
-  challengesOf,
-  effectWords,
-  idleRunOf,
-  mayIdle,
-  modifierDef,
-} from './fromLaneA';
+import { effectWords, GOLD_SEAL_TRIPS, idleRunOf, modifierDef } from './fromLaneA';
 import type { Point } from './tileMap';
 
 export interface ChartPanelOptions {
@@ -54,18 +42,13 @@ export interface ChartPanelOptions {
   readonly state: () => GameState;
   /** Someone's word as the chart opens (the ferryman's), with who says it; none from the boat. */
   readonly say?: { readonly who: string; readonly line: string } | null;
-  /** Rows out to a dungeon by id. */
+  /** Sends the hero on trips to a dungeon by id. */
   rowOut(id: string): void;
+  /** Calls the hero home from the trips under way; left out, the chart offers no such button. */
+  callHome?(): void;
   close(): void;
-  /** A landing was picked: its first room can be painted ahead. */
-  picked?(id: string): void;
   /** Today's modifier on a dungeon (a modifier id), or null: the shell's, by its clock (S16). */
   today?(id: string): string | null;
-  /**
-   * Sends the hero through a cleared dungeon unattended (lane A's idle run);
-   * left out, the chart offers no such button.
-   */
-  sendIn?(id: string): void;
 }
 
 export interface ChartPanel {
@@ -129,19 +112,6 @@ export function chartShiftY(height: number, box: number, y: number): number {
   return Math.round(Math.max(0, Math.min(height - box, y - box / 2)));
 }
 
-/**
- * The challenges each dungeon had done when this page first showed the
- * chart, and every medal shown since: one done after that is new to the
- * chart, and its medal glints once (lane B's `'new'` frames) the next time
- * it is shown. This page's only: a reload starts from what is done.
- */
-let medalsSeen: Set<string> | null = null;
-
-/** Forgets the medals seen (a new page, or a test). */
-export function forgetMedalsSeen(): void {
-  medalsSeen = null;
-}
-
 /** The chart's pieces at whole device pixels, about one CSS pixel an art pixel. */
 function pieceCanvas(piece: ChartPiece | null, dpr: number): HTMLCanvasElement | null {
   if (!piece) return null;
@@ -158,7 +128,7 @@ function pieceCanvas(piece: ChartPiece | null, dpr: number): HTMLCanvasElement |
   return c;
 }
 
-/** The level line beside the medals, short: what it is meant for, and the character's. */
+/** The level line, short: what it is meant for, and the character's. */
 export function levelWords(recommended: number, level: number): string {
   return `Level ${recommended} · you ${level}`;
 }
@@ -169,7 +139,14 @@ export const NAME_EDGE = 80;
 export function chartPanel(o: ChartPanelOptions): ChartPanel {
   const map = harbourChart();
   const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
-  const width = typeof innerWidth === 'number' && innerWidth > 0 ? Math.min(innerWidth, 480) : 390;
+  const screenW = typeof innerWidth === 'number' && innerWidth > 0 ? innerWidth : 390;
+  // A phone on its side: the map beside the landing picked, not over it (`scene.css`).
+  const low =
+    typeof innerHeight === 'number' &&
+    innerHeight > 0 &&
+    innerHeight < 480 &&
+    screenW > innerHeight;
+  const width = low ? Math.min(Math.round(screenW * 0.55), 380) : Math.min(screenW, 480);
   const room = width - 2 * SIDE_ROOM;
   const k = chartScale(map.width, room, dpr);
   const cssW = Math.round(map.width * k);
@@ -177,16 +154,12 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
   const boxW = Math.min(cssW, room);
 
   let list = landings(o.state(), o.content, map);
-  let chosen = firstPick(list);
+  /** Where the hero is away on trips, as last shown. */
+  let awayTo = idleRunOf(o.state());
+  let chosen = awayTo ?? firstPick(list);
   /** When the landing was picked, on the app's clock; null until the first frame says. */
   let pickedAt: number | null = null;
   let lastNow: number | undefined;
-
-  const seen = (medalsSeen ??= new Set(
-    Object.entries(o.state().dungeons).flatMap(([id, r]) =>
-      (r.challenges ?? []).map((c) => `${id} ${c}`),
-    ),
-  ));
 
   const shift = chartShift(
     cssW,
@@ -279,9 +252,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
     return b;
   };
 
-  /** The medals glinting as new, and when on the app's clock they began; null until a frame says. */
-  let glinting: { slot: HTMLElement; frame: number }[] = [];
-  let glintFrom: number | null = null;
   /** The details' box, and whether there is more in it below what shows (its cue). */
   let more: HTMLElement | null = null;
   const moreCue = h('span', {
@@ -302,8 +272,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
   const showDetail = (): void => {
     const state = o.state();
     const l = list.find((x) => x.id === chosen);
-    glinting = [];
-    glintFrom = null;
     if (!l) {
       more = null;
       detail.replaceChildren(
@@ -318,16 +286,12 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
       l.state === 'soon'
         ? null
         : l.clears > 0
-          ? `Cleared ${l.clears === 1 ? 'once' : `${l.clears} times`}${l.bestMs !== undefined ? ` · best ${runTime(l.bestMs)}` : ''}`
-          : 'Not yet cleared';
-    const challenges = open ? challengesOf(o.content, l.id) : [];
-    const doneOf = (id: string): boolean => challengeDone(state, l.id, id);
-    const all = challenges.length > 0 && challenges.every((c) => doneOf(c.id));
-
-    // The name, with the dungeon's seal once it is cleared (gold with every challenge done).
+          ? `${l.clears} ${l.clears === 1 ? 'trip' : 'trips'} home`
+          : 'No trips home yet';
+    // The name, with the dungeon's seal once it is cleared (gold after `GOLD_SEAL_TRIPS`).
     const seal =
       l.state === 'cleared'
-        ? pieceCanvas(chartSeal(l.id, all ? 'all-challenges' : 'cleared'), dpr)
+        ? pieceCanvas(chartSeal(l.id, l.clears >= GOLD_SEAL_TRIPS ? 'gold' : 'cleared'), dpr)
         : null;
     if (seal) seal.classList.add('chart-seal');
     const name = h('div', { class: 'chart-name' }, [
@@ -336,7 +300,7 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
       h('p', {
         class: 'chart-state',
         attrs: { 'data-state': l.state },
-        text: STATE_WORDS[l.state],
+        text: idleRunOf(state) === l.id ? 'Away there now' : STATE_WORDS[l.state],
       }),
     ]);
 
@@ -356,48 +320,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
         ])
       : null;
 
-    // The challenges as a row of medals: tap one for its words, in a line over the row.
-    const said = h('p', { class: 'chart-said', attrs: { role: 'status' } });
-    said.hidden = true;
-    let saying: string | null = null;
-    const medals = challenges.map((c) => {
-      const done = doneOf(c.id);
-      const fresh = done && !seen.has(`${l.id} ${c.id}`);
-      const slot = h('span', { class: 'chart-goal-medal' }, [
-        challengeMedal(done ? (fresh ? 'new' : 'done') : 'todo', 0),
-      ]);
-      if (fresh) glinting.push({ slot, frame: 0 });
-      const words = `${c.name}: ${c.text}${done ? ' Done.' : ''}`;
-      const b = h(
-        'button',
-        {
-          class: 'chart-medal',
-          attrs: {
-            type: 'button',
-            'data-id': c.id,
-            'aria-label': words,
-            'aria-expanded': 'false',
-          },
-          on: {
-            click: () => {
-              saying = saying === c.id ? null : c.id;
-              said.hidden = saying === null;
-              said.textContent = saying ? words : '';
-              said.dataset.done = String(done);
-              for (const m of goals?.querySelectorAll<HTMLElement>('.chart-medal') ?? [])
-                m.setAttribute('aria-expanded', String(m.dataset.id === saying));
-            },
-          },
-        },
-        [slot],
-      );
-      return h('li', { attrs: { 'data-done': String(done), 'data-new': String(fresh) } }, [b]);
-    });
-    const goals = medals.length
-      ? h('ul', { class: 'chart-goals', attrs: { 'aria-label': 'Challenges' } }, medals)
-      : null;
-    // Shown as new once: from now on these are seen.
-    for (const c of challenges) if (doneOf(c.id)) seen.add(`${l.id} ${c.id}`);
     const levelLine =
       l.state === 'soon'
         ? null
@@ -406,8 +328,7 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
             attrs: { 'aria-label': `Meant for combat level ${l.recommended}. You are ${level}.` },
             text: levelWords(l.recommended, level),
           });
-    const row =
-      goals || levelLine ? h('div', { class: 'chart-goal-row' }, [goals, levelLine]) : null;
+    const row = levelLine && h('div', { class: 'chart-goal-row' }, [levelLine]);
 
     // The rest scrolls in a box of its own, with a cue while there is more below.
     const away = idleRunOf(state);
@@ -419,9 +340,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
       l.description ? h('p', { class: 'muted', text: l.description }) : null,
       record ? h('p', { class: 'chart-record', text: record }) : null,
       open ? h('p', { class: 'chart-bring', text: whatToBring(state, l) }) : null,
-      o.sendIn && away === l.id
-        ? h('p', { class: 'chart-away', text: 'He is away there now, running it on his own.' })
-        : null,
     ];
     more = h(
       'div',
@@ -431,20 +349,18 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
     more.addEventListener('scroll', cue, { passive: true });
     moreCue.hidden = true;
 
-    const go = l.rowable ? button('Row out', () => o.rowOut(l.id), 'primary') : null;
+    // Away there now: the way home. Otherwise the way out, whatever else is under way.
+    const go =
+      away === l.id
+        ? o.callHome && button('Call the hero home', () => o.callHome!(), 'stop')
+        : l.rowable && button('Row out', () => o.rowOut(l.id), 'primary');
     if (go) go.classList.add('chart-row');
-    const send =
-      o.sendIn && mayIdle(state, l.id, o.content) && away !== l.id
-        ? button('Send him in', () => o.sendIn!(l.id))
-        : null;
-    if (send) send.classList.add('chart-send');
-    const buttons = go || send ? h('div', { class: 'chart-go' }, [send, go]) : null;
+    const buttons = go ? h('div', { class: 'chart-go' }, [go]) : null;
 
     const parts: (HTMLElement | null)[] = [
       name,
       day,
       row,
-      said,
       h('div', { class: 'chart-more-box' }, [more, moreCue]),
       buttons,
     ];
@@ -466,8 +382,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
     slide();
     drawn = -1;
     drawMarks(0);
-    const l = list.find((x) => x.id === id);
-    if (l?.rowable) o.picked?.(id);
   }
 
   let ctx: CanvasRenderingContext2D | null | undefined;
@@ -525,17 +439,14 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
 
   showPins();
   showDetail();
-  if (chosen) {
-    const l = list.find((x) => x.id === chosen);
-    if (l?.rowable) o.picked?.(chosen);
-  }
 
   return {
     el,
     update(state, now) {
       lastNow = now;
       const next = landings(state, o.content, map);
-      if (JSON.stringify(next) !== JSON.stringify(list)) {
+      if (idleRunOf(state) !== awayTo || JSON.stringify(next) !== JSON.stringify(list)) {
+        awayTo = idleRunOf(state);
         list = next;
         showPins();
         showDetail();
@@ -550,19 +461,6 @@ export function chartPanel(o: ChartPanelOptions): ChartPanel {
       }
       pickedAt ??= now;
       if (pennants.size) pennantFrame = Math.floor(now / PENNANT_FRAME_MS);
-      // A medal new to the chart glints once, by the app's clock.
-      if (glinting.length) {
-        glintFrom ??= now;
-        const f = Math.min(
-          CHALLENGE_MEDAL_FRAMES - 1,
-          Math.floor((now - glintFrom) / CHALLENGE_MEDAL_FRAME_MS),
-        );
-        for (const g of glinting)
-          if (g.frame !== f) {
-            g.frame = f;
-            g.slot.replaceChildren(challengeMedal('new', f));
-          }
-      }
       drawMarks(routeShown(now - pickedAt));
     },
     picked: () => chosen,

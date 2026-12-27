@@ -30,7 +30,7 @@ beforeEach(() => {
 describe('the title screen', () => {
   it('opens a new player on "Tap to begin", which leads to making a character', async () => {
     const app = open();
-    expect(q('[data-title="new"]').textContent).toContain('Hearth & Harbour');
+    expect(q('[data-title="new"]').textContent).toContain('Candle Coast: Hearth');
     expect(q('[data-title-go="begin"]').textContent).toBe('Tap to begin');
     expect(q('.title-version').textContent).toMatch(/^v/);
     expect(root.querySelector('.tabbar')).toBeNull();
@@ -87,7 +87,7 @@ describe('the title screen', () => {
     expect(q('.tabbar')).toBeTruthy();
   });
 
-  it('keeps a dungeon run left a moment ago, decided by the gap at opening', () => {
+  it('brings home a dungeon run left part way, from when they were played by hand', () => {
     saving({
       run: {
         dungeon: 'brinebeards_grotto',
@@ -97,12 +97,13 @@ describe('the title screen', () => {
       },
     });
     clock += 20_000;
-    open();
+    const app = open();
     clock += 2 * 60 * 1000;
     q<HTMLButtonElement>('[data-title-go]').click();
-    // Not cut short by the app: handed to the scene, on the Town tab where it is taken up
-    // (wave 15). This snapshot is one the scene cannot read, so the scene settles it itself.
-    expect(q('.tab[data-tab="town"]').getAttribute('aria-current')).toBe('page');
-    expect(document.body.textContent).not.toContain('Your dungeon run was cut short.');
+    expect(document.body.textContent).toContain(
+      'Your dungeon run is over. What you carried came home with you.',
+    );
+    app.save();
+    expect(saves().load()!.run).toBeNull();
   });
 });

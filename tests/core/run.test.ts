@@ -12,6 +12,9 @@ const CHART = {
   unlockText: '',
 } as const;
 
+/** Tables that hold nothing: what was carried is paid in whatever they say. */
+const BARE: Content = { skills: {}, items: {}, actions: {} };
+
 const base: GameState = {
   ...newGame('Cody', 0),
   skills: { melee: 100 },
@@ -23,13 +26,17 @@ const base: GameState = {
 
 describe('settleRun', () => {
   it('pays in XP, loot and coins, and takes what was eaten and shot, in one change', () => {
-    const after = settleRun(base, {
-      xp: { melee: 250, vitality: 60 },
-      loot: { hide: 3, pearl: 1 },
-      coins: 45,
-      foodEaten: 2,
-      arrowsUsed: 12,
-    });
+    const after = settleRun(
+      base,
+      {
+        xp: { melee: 250, vitality: 60 },
+        loot: { hide: 3, pearl: 1 },
+        coins: 45,
+        foodEaten: 2,
+        arrowsUsed: 12,
+      },
+      BARE,
+    );
     expect(after.skills).toEqual({ melee: 350, vitality: 60 });
     expect(after.bank).toEqual({ hide: 5, pearl: 1 });
     expect(after.coins).toBe(55);
@@ -39,19 +46,23 @@ describe('settleRun', () => {
   });
 
   it('empties a slot on the last one, and never takes more than was carried', () => {
-    const after = settleRun(base, { foodEaten: 99, arrowsUsed: 30 });
+    const after = settleRun(base, { foodEaten: 99, arrowsUsed: 30 }, BARE);
     expect(after.food).toBeNull();
     expect(after.equipment).toEqual({ head: { item: 'bronze_helmet', qty: 1 } });
   });
 
   it('counts amounts that are not whole and positive as nothing', () => {
-    const after = settleRun(base, {
-      xp: { melee: -5, ranged: Number.NaN },
-      loot: { hide: 0.9, pearl: -1 },
-      coins: -100,
-      foodEaten: -3,
-      arrowsUsed: Number.POSITIVE_INFINITY,
-    });
+    const after = settleRun(
+      base,
+      {
+        xp: { melee: -5, ranged: Number.NaN },
+        loot: { hide: 0.9, pearl: -1 },
+        coins: -100,
+        foodEaten: -3,
+        arrowsUsed: Number.POSITIVE_INFINITY,
+      },
+      BARE,
+    );
     expect(after.skills).toEqual(base.skills);
     expect(after.bank).toEqual(base.bank);
     expect(after.coins).toBe(10);
@@ -62,7 +73,7 @@ describe('settleRun', () => {
   it('leaves the idle task, the dice and the state it was given alone', () => {
     const busy = { ...base, action: { id: 'chop_pine', progressMs: 700 } };
     const before = structuredClone(busy);
-    const after = settleRun(busy, { loot: { hide: 1 }, foodEaten: 1, arrowsUsed: 1 });
+    const after = settleRun(busy, { loot: { hide: 1 }, foodEaten: 1, arrowsUsed: 1 }, BARE);
     expect(busy).toEqual(before);
     expect(after.action).toEqual(busy.action);
     expect(after.rng).toBe(busy.rng);
@@ -71,8 +82,8 @@ describe('settleRun', () => {
 
   it('settles an empty-handed run without complaint', () => {
     const bare = newGame('Cody', 0);
-    expect(settleRun(bare, { foodEaten: 3, arrowsUsed: 3 })).toEqual(bare);
-    expect(settleRun(bare, {})).toEqual(bare);
+    expect(settleRun(bare, { foodEaten: 3, arrowsUsed: 3 }, BARE)).toEqual(bare);
+    expect(settleRun(bare, {}, BARE)).toEqual(bare);
   });
 });
 
@@ -101,7 +112,7 @@ const tables: Content = {
   dungeons: { cove: { id: 'cove', name: 'The Cove', ...CHART, loot: [] } },
 };
 
-describe('settleRun: kills and clears', () => {
+describe('settleRun: kills and what was seen', () => {
   const known: GameState = {
     ...newGame('Cody', 0),
     bestiary: { rat: { kills: 4, seen: ['hide'] } },
@@ -220,38 +231,20 @@ describe('settleRun: kills and clears', () => {
       crab: { kills: 1, seen: ['pearl'] },
       captain: { kills: 1, seen: ['spyglass', 'doubloon'] },
     });
-    // Without the tables, or with nothing new, the bestiary is left as it was.
+    // With nothing new, or a foe the tables do not hold, the bestiary is left as it was.
     expect(settleRun(known, { dropped: { rat: ['hide'] } }, rows).bestiary).toBe(known.bestiary);
-    expect(settleRun(known, { dropped: { crab: ['pearl'] } }).bestiary).toBe(known.bestiary);
+    expect(settleRun(known, { dropped: { crab: ['pearl'] } }, BARE).bestiary).toBe(known.bestiary);
     expect(foeDrops(rows.dungeons!.cove!.cast![0]!)).toEqual(['doubloon', 'coat', 'spyglass']);
   });
 
-  it('keeps a clear and the best time, and counts a clear without a time', () => {
-    const once = settleRun(known, { cleared: 'cove', timeMs: 420_000 }, tables);
-    expect(once.dungeons).toEqual({ cove: { clears: 1, bestMs: 420_000 } });
-    const slower = settleRun(once, { cleared: 'cove', timeMs: 500_000 }, tables);
-    expect(slower.dungeons).toEqual({ cove: { clears: 2, bestMs: 420_000 } });
-    const faster = settleRun(slower, { cleared: 'cove', timeMs: 390_500.7 }, tables);
-    expect(faster.dungeons).toEqual({ cove: { clears: 3, bestMs: 390_500 } });
-    const untimed = settleRun(faster, { cleared: 'cove' }, tables);
-    expect(untimed.dungeons).toEqual({ cove: { clears: 4, bestMs: 390_500 } });
-    expect(settleRun(known, { cleared: 'cove' }, tables).dungeons).toEqual({
-      cove: { clears: 1 },
-    });
-  });
-
-  it('records no clear of a dungeon the tables do not hold, or of a run that did not clear', () => {
-    expect(settleRun(known, { cleared: 'atlantis', timeMs: 1 }, tables).dungeons).toEqual({});
-    expect(settleRun(known, { timeMs: 300_000 }, tables).dungeons).toEqual({});
-  });
-
-  it('counts neither without the tables, and rolls no dice either way', () => {
-    const spoils = { kills: { rat: 2 }, cleared: 'cove', timeMs: 1000 };
-    const bare = settleRun(known, spoils);
-    expect(bare.bestiary).toBe(known.bestiary);
-    expect(bare.dungeons).toEqual({});
-    expect(settleRun(known, spoils, tables).rng).toBe(known.rng);
+  it('is never a clear, ends the run it settles, and rolls no dice', () => {
+    const left: GameState = { ...known, run: { dungeon: 'cove' } as unknown as GameState['run'] };
+    const after = settleRun(left, { kills: { rat: 2 }, coins: 5 }, tables);
+    expect(after.run).toBeNull();
+    expect(after.dungeons).toEqual({});
+    expect(after.coins).toBe(known.coins + 5);
+    expect(after.rng).toBe(known.rng);
     // The same spoils settle the same way every time.
-    expect(settleRun(known, spoils, tables)).toEqual(settleRun(known, spoils, tables));
+    expect(settleRun(left, { kills: { rat: 2 }, coins: 5 }, tables)).toEqual(after);
   });
 });

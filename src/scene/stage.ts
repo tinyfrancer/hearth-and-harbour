@@ -1,6 +1,7 @@
 import type { Palette } from '../art/palette';
 import { DETAIL, artW } from '../art/town2/raster';
 import type { Picture } from '../art/raster';
+import { inkVersion } from '../ink/ink';
 import { h } from '../ui/dom';
 import type { View } from '../ui/view';
 import { cameraFor, type Size } from './camera';
@@ -174,6 +175,8 @@ export interface StageArt {
    * dungeon's tide). Each different picture is composed once and kept.
    */
   readonly groundNow?: () => Picture;
+  /** What shows past the map's edges; the night's navy where it is not said. */
+  readonly backdrop?: string;
   /** Where the walker's feet are in their picture, facing right. */
   readonly heroFeet: Point;
   /** The walker standing at `feet`, facing either way, in this palette's light. */
@@ -862,7 +865,7 @@ export function stage(options: StageOptions): View {
     if (target) moving.set('target', { image: made.still, box: markerBox(target) });
 
     const frame: Frame = {
-      backdrop: palette.colours.navy2,
+      backdrop: art.backdrop ?? palette.colours.navy2,
       scale: options.pixelated ? DETAIL : scale,
       camera: cam,
       still: made.still,
@@ -883,7 +886,7 @@ export function stage(options: StageOptions): View {
       h: Math.ceil(view.height),
     };
     const stillKey = art.still ? stillId(made.still) : ground && groundIds.get(ground);
-    const shown = `${stillKey} ${cam.x} ${cam.y} ${scale} ${palette.name} ${device.width} ${device.height} ${[...turned].join(' ')}`;
+    const shown = `${inkVersion()} ${stillKey} ${cam.x} ${cam.y} ${scale} ${palette.name} ${device.width} ${device.height} ${[...turned].join(' ')}`;
     if (shown !== shownLast) {
       drawFrame(ctx, frame, whole);
     } else {

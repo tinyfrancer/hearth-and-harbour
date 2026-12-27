@@ -5,17 +5,9 @@ import { CONTENT } from '../../src/data';
 import { cameraFor } from '../../src/scene/camera';
 import { SCENE_BUTTONS } from '../../src/scene/stage';
 import { centreOf, type Point } from '../../src/scene/tileMap';
-import {
-  BOAT_LANDING2,
-  STANDING2,
-  STROLLERS2,
-  TOWN2_START_CELL,
-  TOWNSFOLK2_AT,
-  town2Scene,
-} from '../../src/scene/town2';
-import { STEPS, town2Facts, type TownAnswer, type TownRequest } from '../../src/scene/town2Facts';
+import { STROLLERS2, TOWN2_START_CELL, TOWNSFOLK2_AT, town2Scene } from '../../src/scene/town2';
 import { FOCUS_RISE2, hero2Now, strollersAt } from '../../src/scene/town2Place';
-import { heroAt, heroNow, resetTown, town2ArtNow, townView } from '../../src/scene/townView';
+import { heroAt, resetTown, town2ArtNow, townView } from '../../src/scene/townView';
 import type { Shell, View } from '../../src/ui/view';
 
 // The Town tab in jsdom, driven the way a thumb would. jsdom has no canvas to
@@ -66,9 +58,10 @@ function shellSpy(): Shell & { calls: string[] } {
     calls,
     openTab: (tab) => calls.push(`tab:${tab}`),
     openSkill: (id) => calls.push(`skill:${id}`),
-    pauseIdle: (on) => calls.push(`pause:${on}`),
-    fullScreen: (on) => calls.push(`full:${on}`),
-    settleRun: () => calls.push('settle'),
+    sendIdle: (id) => {
+      calls.push(`send:${id}`);
+      return true;
+    },
     openHouse: () => calls.push('house'),
   };
 }
@@ -339,11 +332,9 @@ describe('the Town tab', () => {
     view.update?.(character);
     expect(hero2Now()!.dressKey).not.toBe(plain);
     expect(hero2Now()!.dressKey).toMatch(/iron_sword/);
-    // The dungeons' hero, at their own scale, is not drawn until a boat rows out.
-    expect(heroNow()).toBeNull();
   });
 
-  it('rows out to the grotto from the boat and lands back beside it', () => {
+  it('sends the hero to the grotto from the boat, and the town stays as it was', () => {
     const shell = shellSpy();
     const view = shown(shell);
     // The boat opens the harbour chart (wave 15), not a panel of its own.
@@ -351,124 +342,40 @@ describe('the Town tab', () => {
     const chart = view.el.querySelector<HTMLElement>('.chart')!;
     expect(chart.querySelector('h2')!.textContent).toBe('The harbour chart');
     chart.querySelector<HTMLButtonElement>('.chart-landing[data-id="brinebeards_grotto"]')!.click();
+    const by = heroAt();
     press(chart, 'Row out');
-    expect(shell.calls).toEqual(['full:true', 'pause:true']);
-    expect(heroNow()).not.toBeNull();
-    view.el.querySelector<HTMLButtonElement>('.dungeon-leave')!.click();
-    press(view.el, 'Row back');
-    const landing = centreOf(BOAT_LANDING2, TOWN2_TILE);
-    expect(heroAt()).toMatchObject({ x: landing.x, y: landing.y, open: null });
-    expect(shell.calls.slice(-2)).toEqual(['full:false', 'pause:false']);
+    wait(view, 200);
+    expect(shell.calls).toEqual(['send:brinebeards_grotto']);
+    expect(view.el.querySelector('.chart')).toBeNull();
+    expect(heroAt()).toMatchObject({ x: by.x, y: by.y, open: null });
     expect(view.el.querySelector('.scene-canvas')).not.toBeNull();
   });
 });
 
 describe('the town coming into view', () => {
-  /** A stand-in for the town's worker: answers only when the test says. */
-  class FakeWorker {
-    static made: FakeWorker[] = [];
-    onmessage: ((event: MessageEvent<TownAnswer>) => void) | null = null;
-    onerror: (() => void) | null = null;
-    asked: TownRequest | null = null;
-    ended = false;
-    constructor() {
-      FakeWorker.made.push(this);
-    }
-    postMessage(request: TownRequest): void {
-      this.asked = request;
-    }
-    terminate(): void {
-      this.ended = true;
-    }
-    answer(a: TownAnswer): void {
-      this.onmessage?.({ data: a } as MessageEvent<TownAnswer>);
-    }
-    /** The town painted, as a worker that can draw sends it: on bitmaps, composed. */
-    town(): void {
-      const facts = town2Facts();
-      const bitmap = (): ImageBitmap => ({ width: 8, height: 8, close() {} }) as ImageBitmap;
-      this.answer({
-        kind: 'town',
-        paint: {
-          time: this.asked!.time,
-          composed: true,
-          still: bitmap(),
-          pieces: [bitmap()],
-          standing: [{ piece: 0, x: 10, y: 10, base: 18 }],
-          foam: { x: 0, y: 0, image: bitmap() },
-          smoke: facts.smoke.map(() => [bitmap(), bitmap()]),
-          gull: { right: bitmap(), left: bitmap() },
-          folk: STANDING2.map(() => [0, 1].map(() => ({ right: bitmap(), left: bitmap() }))),
-          cells: new Int16Array(TOWN2_W * TOWN2_H),
-        },
-      });
-    }
-  }
-
-  beforeEach(() => {
-    FakeWorker.made = [];
-    vi.stubGlobal('Worker', FakeWorker);
-    // Pixels can be made (so there is something to wait for), but jsdom has no 2D context.
-    vi.stubGlobal('ImageData', class {});
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  });
-
   const card = (view: View) => view.el.querySelector<HTMLElement>('.scene-loading');
-  const fill = (view: View) =>
-    view.el.querySelector<HTMLElement>('.scene-loading-fill')!.style.transform;
 
-  it('shows the town’s name and a bar of the work done at once, never an empty scene', () => {
+  it('shows the town’s name while its first pictures come, over a town that can be walked', async () => {
+    // Pictures can be drawn here, and they are slow to come. (Prints are kept for the page,
+    // so nothing before this may have fetched them: jsdom makes no bitmaps.)
+    let let_in = (): void => {};
+    const slow = new Promise<void>((done) => (let_in = done));
+    vi.stubGlobal('ImageData', class {});
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 8, height: 8, close() {} }));
+    vi.stubGlobal('fetch', async () => {
+      await slow;
+      return new Response('x');
+    });
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const view = shown();
-    expect(card(view)).not.toBeNull();
     expect(card(view)!.getAttribute('role')).toBe('status');
     expect(card(view)!.textContent).toMatch(/Gullwick/);
-    expect(view.el.querySelector('canvas.scene-canvas')).toBeNull();
-    const worker = FakeWorker.made[0]!;
-    expect(worker.asked).toEqual({ time: expect.any(String), facts: true });
-    expect(fill(view)).toBe('scaleX(0)');
-
-    // The facts: the town can be walked, under the card until its picture comes.
-    worker.answer({ kind: 'facts', facts: town2Facts() });
-    worker.answer({ kind: 'step', step: 2 });
-    wait(view, 50);
     expect(view.el.querySelector('canvas.scene-canvas')).not.toBeNull();
-    expect(card(view)).not.toBeNull();
-    expect(fill(view)).toBe(`scaleX(${Math.round(((2 + 1) / (STEPS + 1)) * 4) / 4})`);
-
-    // The picture: the card goes, and the worker is let go.
-    worker.town();
-    worker.terminate();
-    wait(view, 50);
+    let_in();
+    for (let i = 0; i < 20 && card(view); i += 1) {
+      await new Promise((done) => setTimeout(done, 5));
+      wait(view, 50);
+    }
     expect(card(view)).toBeNull();
-    expect(town2ArtNow()!.held()).toBe(worker.asked!.time);
-  });
-
-  it('asks for the town once a page, however often the tab is opened', () => {
-    shown().el.remove();
-    shown().el.remove();
-    expect(FakeWorker.made).toHaveLength(1);
-  });
-
-  it('keeps the old picture up on a flip until the other time of day is painted', () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date(2026, 9, 4, 12, 0));
-    const view = shown();
-    const first = FakeWorker.made[0]!;
-    first.answer({ kind: 'facts', facts: town2Facts() });
-    first.town();
-    wait(view, 50);
-    // The stage came with the facts: a browser tells it its size as it goes on the page.
-    layOut();
-    expect(town2ArtNow()!.held()).toBe('day');
-    view.el.querySelector<HTMLButtonElement>('.scene-light')!.click();
-    wait(view, 50);
-    const second = FakeWorker.made[1]!;
-    expect(second.asked).toEqual({ time: 'dusk', facts: false });
-    expect(town2ArtNow()!.held()).toBe('day');
-    expect(card(view)).toBeNull();
-    second.town();
-    wait(view, 50);
-    expect(town2ArtNow()!.held()).toBe('dusk');
-    vi.useRealTimers();
   });
 });

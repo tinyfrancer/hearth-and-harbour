@@ -5,8 +5,8 @@ import { skillLevel, type GameState } from './state';
  * Tiers of content (S22). Each rule in a sentence:
  * - A row's tier is its `tier`, or 1 if it has none: tier 1 is the whole
  *   game before the grotto.
- * - A tier is open once the dungeon whose row opens it has been cleared by
- *   hand (`tierUnlocked`, read from the clears the save keeps: no state).
+ * - A tier is open once the dungeon whose row opens it has been cleared
+ *   (`tierUnlocked`, read from the clears the save keeps: no state).
  * - Something of a closed tier cannot be started, fought, posted or bought,
  *   and says why in words naming that dungeon ("Clear Brinebeard’s Grotto.");
  *   it is shown, never hidden.

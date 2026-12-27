@@ -1,31 +1,28 @@
-import {
-  CHALLENGE_MEDAL_FRAMES,
-  CHALLENGE_MEDAL_FRAME_MS,
-  challengeIcon,
-  challengeMedal,
-  dungeonSeal,
-  modifierIcon,
-} from '../art/dungeonIcons';
-import { DAY2 } from '../art/town2/ramps';
-import { pixelCanvas2 } from '../art/town2/raster';
+import { modifierIcon } from '../art/dungeonIcons';
+import { sealIcon } from '../ink/signs';
 import { maxHp } from '../core/combat';
-import type { ChallengeDef, Content, DungeonDef } from '../core/content';
-import { dungeonStatus, dungeonsInOrder, type DungeonState } from '../core/dungeons';
-import { challengeDone, effectWords, mayIdle, modifierDef } from '../core/progress';
+import type { Content, DungeonDef } from '../core/content';
+import {
+  dungeonStatus,
+  dungeonsInOrder,
+  GOLD_SEAL_TRIPS,
+  type DungeonState,
+} from '../core/dungeons';
+import { effectWords, mayIdle, modifierDef } from '../core/progress';
 import type { GameState } from '../core/state';
 import { tierOf } from '../core/tiers';
 import { bar } from './bar';
 import { button, h, setText } from './dom';
-import { rewardWords } from './dungeonWords';
-import { formatClock, formatNumber, listed } from './format';
+import { tripStage } from './tripStage';
+import { counted, formatNumber, listed } from './format';
 
 /** What the Dungeons card can ask of the app. */
 export interface DungeonsCardActions {
   /** To the Town tab with the harbour chart open: the way into a dungeon. */
   harbour(): void;
-  /** Send the hero through a cleared dungeon idle. */
+  /** Send the hero on trips to a dungeon. */
   sendIdle(dungeonId: string): void;
-  /** Call the hero home from the dungeon run idle. */
+  /** Call the hero home. */
   stopIdle(): void;
   /** Today's modifier on a dungeon, by the app's clock and the phone's time zone. */
   today(dungeonId: string): string | null;
@@ -33,8 +30,6 @@ export interface DungeonsCardActions {
   rowOpen?(dungeonId: string): boolean;
   /** Keep a dungeon's row open or folded on this phone. */
   setRowOpen?(dungeonId: string, open: boolean): void;
-  /** True the first time it is asked of a challenge done since the app last showed it: its medal sparkles. */
-  freshMedal?(challengeId: string): boolean;
 }
 
 /** The word for where the character stands with a dungeon, as its row shows it. */
@@ -45,22 +40,11 @@ const STANDING: Readonly<Record<DungeonState, string>> = {
   soon: 'Not yet charted',
 };
 
-/** A dungeon's facts in a line: the level, its clears and its bests. */
+/** A dungeon's facts in a line: the level, and its trips. */
 function factsOf(state: GameState, dungeon: DungeonDef, content: Content): string {
   const status = dungeonStatus(state, dungeon.id, content)!;
-  const record = state.dungeons[dungeon.id];
   const facts = [`Recommended combat level ${status.recommended}`];
-  if (status.clears > 0) {
-    facts.push(`cleared ${status.clears === 1 ? 'once' : `${formatNumber(status.clears)} times`}`);
-    if (status.bestMs !== undefined) facts.push(`best ${formatClock(status.bestMs)}`);
-    if (record?.leastDamage !== undefined)
-      facts.push(
-        record.leastDamage === 0 ? 'cleared unhurt' : `least damage ${record.leastDamage}`,
-      );
-  }
-  if (record?.idleRuns) {
-    facts.push(`${formatNumber(record.idleRuns)} ${record.idleRuns === 1 ? 'run' : 'runs'} idle`);
-  }
+  if (status.clears > 0) facts.push(`${counted(status.clears, 'trip')} home`);
   return facts.join(' · ');
 }
 
@@ -95,82 +79,10 @@ function todayLine(dungeon: DungeonDef, content: Content, actions: DungeonsCardA
   return { el, update };
 }
 
-/**
- * A medal, gold once done; a challenge done since the card last showed it
- * gets lane B's `new` medal, its sparkle played once, which ends as the done
- * medal for good.
- */
-function medalOf(done: boolean, fresh: boolean): HTMLElement {
-  const holder = h('span', {
-    class: 'challenge-medal',
-    attrs: {
-      'aria-label': done ? 'Done' : 'Not yet',
-      'data-medal': fresh ? 'new' : done ? 'done' : 'todo',
-    },
-  });
-  if (!fresh) {
-    holder.append(challengeMedal(done ? 'done' : 'todo'));
-    return holder;
-  }
-  let frame = 0;
-  const step = (): void => {
-    holder.replaceChildren(challengeMedal('new', frame));
-    frame += 1;
-    if (frame < CHALLENGE_MEDAL_FRAMES) setTimeout(step, CHALLENGE_MEDAL_FRAME_MS);
-    else holder.setAttribute('data-medal', 'done');
-  };
-  step();
-  return holder;
-}
-
-/** One challenge: its picture, what it asks and pays, and a medal, gold once done. */
-function challengeRow(
-  dungeon: DungeonDef,
-  challenge: ChallengeDef,
-  state: GameState,
-  content: Content,
-  fresh: boolean,
-): HTMLElement {
-  const done = challengeDone(state, dungeon.id, challenge.id);
-  return h(
-    'li',
-    {
-      class: `challenge${done ? ' done' : ''}`,
-      attrs: { 'data-challenge': challenge.id, 'data-done': String(done) },
-    },
-    [
-      h('span', { class: 'challenge-icon', attrs: { 'aria-hidden': 'true' } }, [
-        challengeIcon(challenge.id),
-      ]),
-      h('div', { class: 'stack tight challenge-text' }, [
-        h('span', { class: 'challenge-name', text: challenge.name }),
-        h('span', { class: 'small muted', text: challenge.text }),
-        h('span', {
-          class: 'small reward',
-          text: done ? 'Done' : rewardWords(challenge.reward, content),
-        }),
-      ]),
-      medalOf(done, done && fresh),
-    ],
-  );
-}
-
-/** Every challenge done in a state, as `<dungeon>.<slug>` ids: what the card has nothing new to show of. */
-export function doneChallenges(state: GameState | null): Set<string> {
-  return new Set(Object.values(state?.dungeons ?? {}).flatMap((record) => record.challenges ?? []));
-}
-
-/** A dungeon's seal (lane B's), at about a tap target's size: bronze once cleared, gold with every challenge. */
-function sealOf(dungeon: DungeonDef, allDone: boolean): HTMLElement {
-  const dpr = typeof devicePixelRatio === 'number' && devicePixelRatio > 0 ? devicePixelRatio : 1;
-  const tier = allDone ? 'all-challenges' : 'cleared';
-  const seal = pixelCanvas2(
-    dungeonSeal(dungeon.id, tier).picture,
-    DAY2,
-    Math.max(1, Math.round(dpr * 1.5)),
-    dpr,
-  );
-  seal.setAttribute('aria-hidden', 'true');
+/** A dungeon's seal (lane B's), at about a tap target's size: bronze once cleared, gold after `GOLD_SEAL_TRIPS`. */
+function sealOf(dungeon: DungeonDef, gold: boolean): HTMLElement {
+  const tier = gold ? 'gold' : 'cleared';
+  const seal = sealIcon(dungeon.id, gold);
   return h('span', { class: 'dungeon-seal', attrs: { 'data-seal': tier } }, [seal]);
 }
 
@@ -211,20 +123,17 @@ function tierLine(state: GameState, dungeon: DungeonDef, content: Content): HTML
 
 export interface DungeonsCard {
   readonly el: HTMLElement;
-  update(state: GameState): void;
+  update(state: GameState, time?: number): void;
 }
 
 /**
  * Every dungeon on the harbour chart, in its order: whether it is open,
  * cleared or locked (and what unlocks it), the combat level it is meant for,
- * its clears and bests, today's modifier, its challenges done and not, what
- * its first clear opens, and, once cleared, the way to send the hero through
- * it idle. Landings to come show as a "?" with what will open them. The way
- * in by hand is the boat at the quay: "To the harbour".
+ * its trips, today's modifier, what its first clear opens, and the way to send
+ * the hero there. Landings to come show as a "?" with what will open them.
  *
- * Built once for a state (the clears and challenges change only after a run
- * by hand, which rebuilds the page); the day's modifier and the counts move
- * in place.
+ * Built once for a state (a first clear, or setting out, rebuilds the page);
+ * the day's modifier and the counts move in place.
  */
 export function dungeonsCard(
   state: GameState,
@@ -258,22 +167,13 @@ export function dungeonsCard(
     updates.push((now) => setText(facts, factsOf(now, dungeon, content)));
     const day = todayLine(dungeon, content, actions);
     updates.push(day.update);
-    const challenges = dungeon.challenges ?? [];
-    const done = challenges.filter((c) => challengeDone(state, dungeon.id, c.id));
-    // Asked of every challenge done, so each is shown as new once only.
-    const fresh = new Set(done.filter((c) => actions.freshMedal?.(c.id) ?? false).map((c) => c.id));
     const running = state.idleRun?.dungeon === dungeon.id;
     const idleButton = !mayIdle(state, dungeon.id, content)
       ? null
       : running
         ? button('Call the hero home', actions.stopIdle, 'stop')
-        : button('Send the hero through idle', () => actions.sendIdle(dungeon.id), 'primary');
+        : button('Send the hero out', () => actions.sendIdle(dungeon.id), 'primary');
     idleButton?.setAttribute(running ? 'data-idle-stop' : 'data-idle-start', dungeon.id);
-    // A day that is a trade is played plain by a hero sent alone (`idleModifier`): say so.
-    const trades = (dungeon.modifiers ?? []).some((id) => {
-      const modifier = modifierDef(content, id);
-      return modifier && !modifier.kind;
-    });
     const body = h(
       'div',
       { class: 'stack tight dungeon-body', attrs: { 'data-dungeon-body': dungeon.id } },
@@ -283,40 +183,24 @@ export function dungeonsCard(
           h('p', { class: 'small', attrs: { 'data-unlock': '' }, text: status.unlock }),
         facts,
         day.el,
-        challenges.length > 0 &&
-          h('div', { class: 'stack tight' }, [
-            h('h4', {
-              class: 'challenges-head',
-              text: `Challenges · ${done.length} of ${challenges.length} done`,
-            }),
-            h(
-              'ul',
-              { class: 'challenges', attrs: { 'data-challenges': dungeon.id } },
-              challenges.map((challenge) =>
-                challengeRow(dungeon, challenge, state, content, fresh.has(challenge.id)),
-              ),
-            ),
-          ]),
         tierLine(state, dungeon, content),
         idleButton,
-        mayIdle(state, dungeon.id, content) &&
+        idleButton &&
           !running &&
           h('p', {
             class: 'small muted',
-            text: `Sent alone he fights his way through again and again, slower than by hand and keeping only some of what falls; never a clear, never a challenge.${trades ? ' A hard day he takes plain: its catch and its bonus both left out.' : ''}`,
+            text: 'The hero keeps going back until called home, out of arrows or knocked out. What they find comes home either way.',
           }),
       ],
     );
     // Folded, the row is one line to tap: the seal once cleared, the name, where things stand.
     const summary = h('span', { class: 'small muted summary-line', attrs: { 'data-summary': '' } });
-    const allDone = challenges.length > 0 && done.length === challenges.length;
     const cleared = status.clears > 0;
     updates.push(() => {
       const today = actions.today(dungeon.id);
       const modifier = today ? modifierDef(content, today) : undefined;
       const parts = [
-        running ? 'Running idle' : STANDING[status.state],
-        challenges.length > 0 ? `${done.length} of ${challenges.length} challenges` : '',
+        running ? 'Away there now' : STANDING[status.state],
         modifier ? `Today: ${modifier.name}` : '',
       ];
       setText(summary, parts.filter(Boolean).join(' · '));
@@ -335,13 +219,13 @@ export function dungeonsCard(
         },
       },
       [
-        cleared ? sealOf(dungeon, allDone) : h('span', { class: 'dungeon-seal none' }),
+        cleared
+          ? sealOf(dungeon, status.clears >= GOLD_SEAL_TRIPS)
+          : h('span', { class: 'dungeon-seal none' }),
         h('span', { class: 'stack tight dungeon-heading' }, [
           h('h3', { text: dungeon.name }),
           summary,
         ]),
-        // A medal won since last shown sparkles here too, so a folded row still says so.
-        fresh.size > 0 && h('span', { class: 'summary-medal' }, [medalOf(true, true)]),
       ],
     );
     const row = h(
@@ -375,7 +259,7 @@ export function dungeonsCard(
 }
 
 /**
- * The dungeon being run idle, at the top of the Combat page: where the hero
+ * The trip under way, at the top of the Combat page: where the hero
  * is in it, his health, the runs and what they have come to, and the way to
  * call him home. Moves in place.
  */
@@ -388,14 +272,16 @@ export function idleRunPanel(
   const dungeon = run && content.dungeons?.[run.dungeon];
   if (!run || !dungeon?.idle) return null;
   const rooms = dungeon.idle.rooms.length;
+  const picture = tripStage(content);
   const where = h('p', { attrs: { 'data-idle-where': '' } });
   const health = bar('health', 'Hit points');
   const hp = h('span', { class: 'small muted' });
   const tally = h('p', { class: 'small', attrs: { 'data-idle-tally': '' } });
   const loot = h('p', { class: 'small muted' });
-  const update = (now: GameState): void => {
+  const update = (now: GameState, ms?: number): void => {
     const idle = now.idleRun;
     if (!idle) return;
+    if (ms !== undefined) picture.show(now, ms);
     const modifier = idle.modifier ? modifierDef(content, idle.modifier) : undefined;
     setText(
       where,
@@ -406,21 +292,22 @@ export function idleRunPanel(
     setText(hp, `${idle.hp} / ${most} hit points`);
     setText(
       tally,
-      `${formatNumber(idle.runs)} ${idle.runs === 1 ? 'run' : 'runs'} · ${formatNumber(idle.kills)} ${idle.kills === 1 ? 'foe' : 'foes'} felled · ${formatNumber(idle.eaten)} eaten`,
+      `${counted(idle.runs, 'trip')} home · ${formatNumber(idle.kills)} ${idle.kills === 1 ? 'foe' : 'foes'} felled · ${formatNumber(idle.eaten)} eaten`,
     );
     const found = Object.entries(idle.loot)
       .map(([item, qty]) => `${content.items[item]?.name ?? item} ×${formatNumber(qty)}`)
       .join(', ');
-    setText(loot, found || 'Nothing kept yet');
+    setText(loot, found || 'Nothing found yet');
   };
   const el = h(
     'section',
     { class: 'panel stack tight active idle-run', attrs: { 'data-idle-run': run.dungeon } },
     [
       h('div', { class: 'card-head' }, [
-        h('h2', { text: `Running ${dungeon.name}` }),
-        h('span', { class: 'doing', text: 'Idle' }),
+        h('h2', { text: dungeon.name }),
+        h('span', { class: 'doing', text: 'On a trip' }),
       ]),
+      picture.el,
       where,
       h('div', { class: 'stack tight' }, [health.el, hp]),
       tally,
@@ -429,5 +316,6 @@ export function idleRunPanel(
     ],
   );
   update(state);
+  picture.show(state, 0);
   return { el, update };
 }

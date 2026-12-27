@@ -51,23 +51,10 @@ export function meets(state: GameState, rule: AchievementRule, content: Content)
       const worn = new Set(Object.values(state.equipment).map((slot) => slot!.item));
       return rule.items.every((item) => worn.has(item));
     }
-    case 'cleared': {
-      const record = state.dungeons[rule.dungeon];
-      if ((record?.clears ?? 0) < (rule.count ?? 1)) return false;
-      // A time asked for is a best time under it; an untimed clear never shows one.
-      if (rule.withinMs !== undefined && !((record?.bestMs ?? Infinity) < rule.withinMs)) {
-        return false;
-      }
-      // Likewise damage: a clear that never said what it took shows nothing.
-      return (
-        rule.damageAtMost === undefined || (record?.leastDamage ?? Infinity) <= rule.damageAtMost
-      );
-    }
-    case 'challenges': {
-      const all = dungeonDef(content, rule.dungeon)?.challenges ?? [];
-      const done = state.dungeons[rule.dungeon]?.challenges ?? [];
-      return all.length > 0 && all.every((challenge) => done.includes(challenge.id));
-    }
+    case 'cleared':
+      return (state.dungeons[rule.dungeon]?.clears ?? 0) >= (rule.count ?? 1);
+    case 'past':
+      return false;
     case 'underModifiers': {
       const dungeon = dungeonDef(content, rule.dungeon);
       const pool = dungeon ? modifierPool(dungeon, content) : [];
@@ -103,6 +90,17 @@ export function meets(state: GameState, rule: AchievementRule, content: Content)
     case 'comfort':
       return comfortOf(state, content).total >= rule.amount;
   }
+}
+
+/**
+ * The achievements there are to show a character: all that can be earned, and
+ * any from the past (`past`) this one earned while it could be.
+ */
+export function listed(state: GameState, content: Content): AchievementDef[] {
+  const had = new Set(state.achievements);
+  return Object.values(content.achievements ?? {}).filter(
+    (def) => def.rule.kind !== 'past' || had.has(def.id),
+  );
 }
 
 /** Every skill's level added up, untrained ones as 1. */

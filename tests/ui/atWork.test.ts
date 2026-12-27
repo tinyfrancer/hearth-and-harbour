@@ -1,18 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  ACTIVITY2_IDS,
-  STRIKE2_HIT_FRAME,
-  activityFrameMs2,
-  activityFrames2,
-  activityHitFrame2,
-} from '../../src/art/character2';
+import { STRIKE2_HIT_FRAME } from '../../src/art/figures';
 import { actionDuration } from '../../src/core/actions';
 import { freshFight } from '../../src/core/combat';
 import { newGame, type GameState } from '../../src/core/state';
 import { CONTENT } from '../../src/data';
 import { LocalStorageSaveService } from '../../src/persistence/LocalStorageSaveService';
 import { mountApp, type App } from '../../src/ui/app';
-import { doingNow, workFrame } from '../../src/ui/atWork';
+import {
+  ACTIVITY2_IDS,
+  activityFrameMs2,
+  activityFrames2,
+  activityHitFrame2,
+  doingNow,
+  workFrame,
+} from '../../src/ui/atWork';
 
 // Cody: "idle animation: maybe something in the afk menu showing our character
 // mining/fletching/fighting/etc, for a more interactive way of seeing the

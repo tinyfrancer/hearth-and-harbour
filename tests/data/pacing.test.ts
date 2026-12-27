@@ -16,7 +16,6 @@ import {
   usedWorth,
   madeWorth,
 } from './economy';
-import { CAVE, ROOMS as CAVE_ROOMS, many as manyCaveRuns } from './cave';
 import {
   GROTTO_CLEARED,
   characterAt,
@@ -24,42 +23,6 @@ import {
   hourOf,
   hoursToLevel as hoursOfFighting,
 } from './fighting';
-import { actionLock } from '../../src/core/tiers';
-import { xpForLevel } from '../../src/core/xp';
-import { handRunOf, idleHourOf } from './idleRuns';
-import { novice, playCave } from '../scene/caveBot';
-import { begin, playThrough, prepared } from '../scene/grottoBot';
-import { beginBurrow, playBurrow } from '../scene/burrowBot';
-import { castOf } from '../../src/scene/dungeons';
-import { fighterOf } from '../../src/scene/battle';
-import { foodUnder } from '../../src/core/progress';
-
-/** The pins of the idle dungeon cases, measured (S16). */
-const HAND_CAVE_XP = 11530;
-const IDLE_CAVE: number[][] = [
-  [26, 7265],
-  [26, 7170],
-  [26, 7265],
-];
-const HAND_GROTTO_XP = 22631;
-const IDLE_GROTTO: number[] = [5, 18750, 8095];
-/** The burrow's days by hand against a plain day (wave 21): XP, coins' worth earned, their mean. */
-const BURROW_DAYS: Record<string, [number, number, number]> = {
-  thick_caps: [1.22, 1.07, 1.15],
-  fierce_brambles: [1, 1.09, 1.05],
-  swift_hounds: [1.13, 0.94, 1.04],
-  short_rations: [1.05, 1.25, 1.15],
-  deep_gloom: [1.22, 1.08, 1.15],
-};
-/** The grotto's days by hand against a plain day (wave 18): XP, coins' worth earned, their mean. */
-const GROTTO_DAYS: Record<string, [number, number, number]> = {
-  thick_skulls: [1.22, 1, 1.11],
-  angry_crew: [1, 1.15, 1.08],
-  quick_tempers: [1.09, 0.98, 1.04],
-  spring_tide: [1, 1.26, 1.13],
-  short_rations: [0.98, 1.22, 1.1],
-  unlit_lamps: [1.15, 1.01, 1.08],
-};
 import {
   bountyChoices,
   bountyPoints,
@@ -67,6 +30,18 @@ import {
   readBoard,
   takeBounty,
 } from '../../src/core/bounty';
+import { actionLock } from '../../src/core/tiers';
+import { xpForLevel } from '../../src/core/xp';
+import { idleHourOf } from './idleRuns';
+
+/** An hour of trips at the level a dungeon is meant for, by its day: trips, XP, coins' worth earned. */
+const TRIPS: Record<string, [number, number, number]> = {
+  'tidepool_cave null': [27, 7290, 2067],
+  'tidepool_cave slack_tide': [26, 7140, 3166],
+  'tidepool_cave rich_pickings': [27, 7290, 3130],
+  'brinebeards_grotto null': [5, 19000, 41935],
+  'thistlewood_burrow null': [6, 64081, 150127],
+};
 
 const HOUR = 60 * 60 * 1000;
 
@@ -428,107 +403,19 @@ describe('what an hour of bounties pays', () => {
   });
 });
 
-// The Tidepool Cave (wave 15) is a lesson with a first clear's reward, not a
-// farm. Run back to back by a level-1 character in linen with the reward's
-// bronze sword, each run as quick as the quickest fight of 400 dice in the
-// model of tests/data/cave.ts (foes in reach from the first moment, every
-// heavy blow dodged), plus a dozen seconds to walk its three rooms and
-// fifteen for the round trip (rowing out, the results, the boat and the chart
-// again), with every drop at its average and the pearl at its odds: it pays
-// under half an hour of the first skills.
-//
-// Its XP is about what dock rats pay idle at level 1, and never much more.
-// Until wave 16 this case said "less than the rats", on a model of two rats
-// and two crabs; lane C's numbers (wave 16: more hit points, a longer run)
-// gave 1.08 times the rats' on a model of five rats, and the scene's four
-// rats (wave 17) give 1.05, at the speed of a player who never misses a tap. It needs hands
-// and the rats do not, and from level 2 or 3 the idle fights pay far more.
-describe('the Tidepool Cave run again and again (wave 15)', () => {
-  const WALK_MS = 12_000;
-  const ROUND_TRIP_MS = 15_000;
-  const perRun = (): { worth: number; xp: number } => {
-    let worth = 0;
-    let damage = 0;
-    for (const room of CAVE_ROOMS) {
-      for (const id of room) {
-        const foe = CAVE.cast!.find((row) => row.id === id)!;
-        const mean = (d: { min: number; max: number }): number => (d.min + d.max) / 2;
-        worth += (foe.coins[0] + foe.coins[1]) / 2;
-        for (const drop of foe.always) worth += mean(drop) * CONTENT.items[drop.item]!.value;
-        for (const drop of foe.rare)
-          worth += (mean(drop) / drop.oneIn) * CONTENT.items[drop.item]!.value;
-        damage += foe.hp;
-      }
-    }
-    // Every point of a foe's health is dealt once: 5 XP each to the attacking skill.
-    return { worth, xp: damage * 5 };
-  };
-
-  it('pays less an hour than the first skills, and about the XP of dock rats idle', () => {
-    const fastest = manyCaveRuns(characterAt(1), { dodge: 1 }).quickest + WALK_MS + ROUND_TRIP_MS;
-    const runs = HOUR / fastest;
-    const { worth, xp } = perRun();
-    const coins = Math.round(worth * runs);
-    const xpHour = Math.round(xp * runs);
-    // Pinned so a change to the cave's numbers is seen: about 90 coins and 270 XP a run, 66 s
-    // (wave 17: the model's three rats under the pool, as the scene has them; it had four).
-    expect([Math.round(worth), xp, Math.round(fastest / 1000)]).toEqual([90, 270, 66]);
-    expect(coins).toBeLessThan(skillHour('woodcutting', 1).gross / 2);
-    expect(coins).toBeLessThan(bestFightHour(1).earned / 2);
-    const rats = hourOf(1, 'dock_rat').xpPerHour;
-    expect(Math.round((xpHour / rats) * 100) / 100).toBe(1.05);
-    expect(xpHour).toBeLessThan(rats * 1.15);
-  });
-});
-
-// Challenges (S16) are paid once each, and modestly: a goal, not a source of
-// income. Every challenge of a dungeon together pays less than half an hour of
-// the best gathering at the level the dungeon is meant for, counting what its
-// things sell for, and fewer bounty points than an hour of bounties there.
-describe('what challenges pay, all told (S16)', () => {
-  it.each([
-    // Dungeon, its coins and items' worth all told, and its points all told.
-    ['tidepool_cave', 910, 4],
-    ['brinebeards_grotto', 24000, 35],
-    // Charted since wave 20: held to the same bound at its level, 40.
-    ['thistlewood_burrow', 47000, 35],
-  ] as const)('pays %s’s challenges %i coins’ worth and %i points', (id, worth, points) => {
-    const dungeon = CONTENT.dungeons![id]!;
-    let coins = 0;
-    let earned = 0;
-    for (const { reward } of dungeon.challenges!) {
-      coins += reward.coins ?? 0;
-      for (const { item, qty } of reward.items ?? []) coins += CONTENT.items[item]!.value * qty;
-      earned += reward.bountyPoints ?? 0;
-    }
-    expect([coins, earned]).toEqual([worth, points]);
-    // Past level 20 the gathering is tier 2's (S22).
-    const tier2 = dungeon.recommended > 20;
-    expect(coins).toBeLessThan(bestGatheringHour(dungeon.recommended, tier2) / 2);
-    // An hour of bounties pays at least 22 points from combat level 5, and 42 from 20.
-    expect(earned).toBeLessThan(dungeon.recommended >= 20 ? 42 : 22);
-  });
-});
-
-// A dungeon run idle (S16: "send the hero through it idle") is never the best
-// way to spend an hour: strictly worse than playing the same dungeon by hand,
-// and no better than the best idle fight at the level it is first cleared at,
-// on any day. Play by hand is lane C's scripted players' median clear
-// (tests/scene/caveBot.ts, grottoBot.ts) plus fifteen seconds of round trip,
-// each foe felled once, with every drop at its odds (`handRunOf`). Idle is an
-// hour of the real rules (src/core/idleRun.ts) in that level's gear with
-// plenty of fish (`idleHourOf`), each day's modifier in turn. XP is the
-// attacking skill's, as the other combat cases count it, and all three combat
-// skills together where several foes at once give Defence more to do.
-describe('a dungeon run idle (S16)', () => {
-  const ROUND_TRIP_MS = 15_000;
-  const REACT_MS = 400;
-  const SEEDS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7919);
-  const median = (xs: readonly number[]): number =>
-    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
+// Trips to a dungeon ("send the hero there", src/core/idleRun.ts) find
+// everything a dungeon has, so what holds them is the hour: at the level a
+// dungeon is meant for, an hour of trips pays less, in XP and in coins after
+// the fish eaten, than the best idle fight, on any of its days. What they are
+// for is what nothing else gives: the first reward, what a clear opens, and
+// the rarest things. `idleHourOf` is the real rules in that level's gear with
+// plenty of fish; XP is the attacking skill's, as the other combat cases count
+// it, and all three combat skills' together, as several foes at once give
+// Defence more to do.
+describe('what an hour of trips pays', () => {
   /** An idle fight's hour, all three combat skills' XP together. */
-  const fightAllXp = (level: number, monster: string): number => {
-    let state = fight(characterAt(level, { seed: 1, food: 100_000 }), monster);
+  const fightAllXp = (level: number, monster: string, tier2 = false): number => {
+    let state = fight(characterAt(level, { seed: 1, food: 100_000, tier2 }), monster);
     const before = { ...state.skills };
     for (let minute = 0; minute < 60; minute += 1) {
       state = advance(state, 60_000, CONTENT);
@@ -544,205 +431,40 @@ describe('a dungeon run idle (S16)', () => {
       .filter((monster) => monster.level <= level && !monster.bountyOnly)
       .map((monster) => monster.id);
 
-  it('runs the Tidepool Cave idle for less than by hand, and less than dock rats idle at level 1', () => {
-    const cave = CONTENT.dungeons!.tidepool_cave!;
-    const armed = {
-      ...novice(),
-      equipment: { ...novice().equipment, main_hand: { item: 'bronze_sword', qty: 1 } },
-    };
-    const clear = median(
-      SEEDS.map(
-        (seed) => playCave(armed, seed, { reactMs: REACT_MS, brace: true, lessons: false }).ms,
-      ),
-    );
-    const hand = handRunOf(cave);
-    const handRuns = HOUR / (clear + ROUND_TRIP_MS);
-    const handXp = hand.xp * handRuns;
-    const handWorth = hand.worth * handRuns;
-    const rats = hourOf(1, 'dock_rat').xpPerHour;
-    const ratsAll = fightAllXp(1, 'dock_rat');
-    const ratsEarned = bestFightHour(1).earned;
-    const days = [null, ...cave.modifiers!].map((modifier) =>
-      idleHourOf(1, 'tidepool_cave', { modifier }),
-    );
-    // Pinned so a change is seen: by hand about 270 XP and 90 coins' worth a run; idle 26 runs an hour.
-    expect([hand.xp, Math.round(hand.worth), Math.round(handXp)]).toEqual([270, 90, HAND_CAVE_XP]);
-    expect(days.map((day) => [day.runs, day.xp])).toEqual(IDLE_CAVE);
-    for (const day of days) {
-      expect(day.knockedOut).toBe(false);
-      expect(day.xp).toBeLessThan(handXp * 0.8);
-      expect(day.loot + day.coins).toBeLessThan(handWorth);
-      expect(day.xp).toBeLessThan(rats);
-      expect(day.allXp).toBeLessThan(ratsAll);
-      expect(day.earned).toBeLessThan(ratsEarned);
-    }
-  }, 120_000);
-
-  it('runs Brinebeard’s Grotto idle for less than by hand, and less than the best idle fight at level 20, on any day', () => {
-    const grotto = CONTENT.dungeons!.brinebeards_grotto!;
-    const clears = SEEDS.map((seed) => playThrough(prepared(), seed, { reactMs: REACT_MS })).filter(
-      (run) => run.cleared,
-    );
-    const clear = median(clears.map((run) => run.ms));
-    const hand = handRunOf(grotto);
-    const handRuns = HOUR / (clear + ROUND_TRIP_MS);
-    const handXp = hand.xp * handRuns;
-    const handWorth = hand.worth * handRuns;
-    const level = 20;
-    const bestXp = Math.max(...open(level).map((id) => hourOf(level, id).xpPerHour));
-    const bestAll = Math.max(...open(level).map((id) => fightAllXp(level, id)));
-    const bestEarned = bestFightHour(level).earned;
-    const plain = idleHourOf(level, 'brinebeards_grotto');
-    // Pinned so a change is seen: by hand 3,230 XP and about 10,086 coins' worth a run.
-    expect([hand.xp, Math.round(hand.worth), Math.round(handXp)]).toEqual([
-      3230,
-      10086,
-      HAND_GROTTO_XP,
-    ]);
-    expect([plain.runs, plain.xp, Math.round(plain.earned)]).toEqual(IDLE_GROTTO);
-    // Day for day, worse than by hand.
-    expect(plain.xp).toBeLessThan(handXp * 0.9);
-    expect(plain.loot + plain.coins).toBeLessThan(handWorth / 2);
-    for (const modifier of [null, ...grotto.modifiers!]) {
-      const day = idleHourOf(level, 'brinebeards_grotto', { modifier });
-      expect(day.xp, String(modifier)).toBeLessThan(bestXp);
-      expect(day.allXp, String(modifier)).toBeLessThan(bestAll);
-      expect(day.earned, String(modifier)).toBeLessThan(bestEarned);
-      // Wave 18: every one of its days is a trade, played plain idle, so none costs money.
-      expect(day, String(modifier)).toEqual(plain);
-      expect(day.earned, String(modifier)).toBeGreaterThan(0);
-    }
-    // Nor at the level a careful player first clears it, over a night's worth of runs: the cod
-    // eaten (about 120 an hour) is paid for by the half of the doubloons kept.
-    for (const first of [19, 20]) {
-      const night = idleHourOf(first, 'brinebeards_grotto', { hours: 6 });
-      expect(night.knockedOut, String(first)).toBe(false);
-      expect(night.earned, String(first)).toBeGreaterThan(night.food / 2);
-    }
-  }, 240_000);
-});
-
-// Thistlewood Burrow run idle (wave 20), held as the grotto is: worse than by
-// hand (lane C's careful player at level 40 in the full tier-2 kit, its median
-// clear plus fifteen seconds), and worse than the best idle fight at 40, on
-// any day; and a night of it at the levels it is first cleared at pays for
-// its fish.
-const IDLE_BURROW: number[] = [6, 64077, 69589];
-/**
- * The Burrow's cast as the tables have it, played by the cases below whatever
- * the scene's balance test fights by (wave 21: lane C's bot, until it reads the
- * tables itself, played the numbers it asked for in wave 19).
- */
-const BURROW_CAST = castOf(CONTENT, 'thistlewood_burrow');
-describe('Thistlewood Burrow run idle (wave 20)', () => {
-  const SEEDS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7919);
-  const median = (xs: readonly number[]): number =>
-    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-
-  it('runs it idle for less than by hand, and less than the best idle fight at level 40, on any day', () => {
-    const burrow = CONTENT.dungeons!.thistlewood_burrow!;
-    const level = 40;
-    const hero = characterAt(level, { tier2: true, food: 20 });
-    const runs = SEEDS.map((seed) =>
-      playBurrow(fighterOf(hero, CONTENT), seed, { reactMs: 400, monsters: BURROW_CAST }),
-    );
-    const clear = median(runs.filter((run) => run.cleared).map((run) => run.ms));
-    const hand = handRunOf(burrow);
-    const handRuns = HOUR / (clear + 15_000);
-    const handXp = hand.xp * handRuns;
-    const handWorth = hand.worth * handRuns;
-    const open = Object.values(CONTENT.monsters!).filter(
-      (monster) => monster.level <= level && !monster.bountyOnly,
-    );
-    const hours = open.map((monster) => hourOf(level, monster.id, { tier2: true }));
-    const bestXp = Math.max(...hours.map((hour) => hour.xpPerHour));
-    const bestEarned = bestFightHour(level, true).earned;
-    const plain = idleHourOf(level, 'thistlewood_burrow', { tier2: true });
-    // Pinned so a change is seen: idle 6 runs an hour, its XP and what it earns after fish.
-    expect([plain.runs, plain.xp, Math.round(plain.earned)]).toEqual(IDLE_BURROW);
-    expect(plain.xp).toBeLessThan(handXp * 0.9);
-    expect(plain.loot + plain.coins).toBeLessThan(handWorth / 2);
-    for (const modifier of [null, ...burrow.modifiers!]) {
-      const day = idleHourOf(level, 'thistlewood_burrow', { modifier, tier2: true });
-      expect(day.knockedOut, String(modifier)).toBe(false);
-      expect(day.xp, String(modifier)).toBeLessThan(bestXp);
-      expect(day.earned, String(modifier)).toBeLessThan(bestEarned);
-      // Every one of its days is a trade, played plain idle.
-      expect(day, String(modifier)).toEqual(plain);
-    }
-    // A night's worth of runs at the levels it is first cleared at: never knocked out, and the
-    // amber kept pays for the swordfish eaten.
-    for (const first of [38, 40]) {
-      const night = idleHourOf(first, 'thistlewood_burrow', { hours: 6, tier2: true });
-      expect(night.knockedOut, String(first)).toBe(false);
-      expect(night.earned, String(first)).toBeGreaterThan(night.food);
-    }
-  }, 240_000);
-});
-
-// The grotto's days by hand (wave 18): every trade is worth choosing and none
-// is a must. An hour by hand on a modifier day pays between 1.0 and 1.3 times
-// a plain day's, by the mean of its two measures, XP and coins' worth earned
-// (what falls, as settling pays it, less the cod eaten as sold instead), and
-// neither measure falls below 0.9 or passes 1.3. An hour is lane C's careful
-// player at combat 20 (tests/scene/grottoBot.ts), twelve seeds, with fish to
-// spare (30 cod: on 20 he eats all but one even on a plain day, so the fish a
-// harder day costs only show with more), the median clear plus fifteen
-// seconds of round trip; what falls is the tables' average (`handRunOf`).
-// Whether each day can be cleared on the ordinary 20 is lane C's measure
-// (tests/scene/modifierRun.test.ts).
-describe('the grotto’s days by hand (wave 18)', () => {
-  const ROUND_TRIP_MS = 15_000;
-  const SEEDS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7919);
-  const median = (xs: readonly number[]): number =>
-    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-  const grotto = CONTENT.dungeons!.brinebeards_grotto!;
-  const cod = CONTENT.items.cooked_cod! as { heals?: number; value: number };
-
-  /** XP and coins' worth earned an hour by hand, on a day of `modifier` (or none). */
-  const handHour = (modifier: string | null): { xp: number; earned: number; clears: number } => {
-    const effects = (modifier && CONTENT.modifiers![modifier]!.effects) || {};
-    // Short rations' food is the scene's to apply (lane C's `foodUnder`): until it does, the
-    // careful player is fed as it will feed him, so the day is measured as it is meant.
-    const heals = cod.heals!;
-    const meant = foodUnder(heals, effects);
-    const fed = begin(prepared(20), 1, undefined, modifier ?? undefined).battle!.fighter.food!
-      .heals;
-    if (fed !== meant) cod.heals = meant;
-    try {
-      const runs = SEEDS.map((seed) =>
-        playThrough(prepared(20, 30), seed, { reactMs: 400, modifier: modifier ?? undefined }),
-      );
-      const cleared = runs.filter((run) => run.cleared);
-      const hours = (median(cleared.map((run) => run.ms)) + ROUND_TRIP_MS) / HOUR;
-      const run = handRunOf(grotto, effects);
-      const eaten = median(runs.map((r) => r.eaten)) * cod.value;
-      return { xp: run.xp / hours, earned: (run.worth - eaten) / hours, clears: cleared.length };
-    } finally {
-      cod.heals = heals;
-    }
-  };
-
-  it('pays each trade 1.0 to 1.3 times a plain day’s hour by hand', () => {
-    const plain = handHour(null);
-    const ratios: Record<string, [number, number, number]> = {};
-    for (const modifier of grotto.modifiers!) {
-      const day = handHour(modifier);
-      expect(day.clears, modifier).toBe(12);
-      const xp = day.xp / plain.xp;
-      const earned = day.earned / plain.earned;
-      const mean = (xp + earned) / 2;
-      expect(mean, modifier).toBeGreaterThanOrEqual(1);
-      expect(mean, modifier).toBeLessThanOrEqual(1.3);
-      for (const each of [xp, earned]) {
-        expect(each, modifier).toBeGreaterThanOrEqual(0.9);
-        expect(each, modifier).toBeLessThanOrEqual(1.3);
+  it.each([
+    ['tidepool_cave', 1, false],
+    ['brinebeards_grotto', 20, false],
+    ['thistlewood_burrow', 40, true],
+  ] as const)(
+    'is less at %s, level %i, than the best idle fight there',
+    (dungeon, level, tier2) => {
+      const fights = open(level).map((id) => hourOf(level, id, { tier2 }).xpPerHour);
+      const bestXp = Math.max(...fights);
+      const bestAll = Math.max(...open(level).map((id) => fightAllXp(level, id, tier2)));
+      const bestEarned = bestFightHour(level, tier2).earned;
+      for (const modifier of [null, ...(CONTENT.dungeons![dungeon]!.modifiers ?? [])]) {
+        const day = idleHourOf(level, dungeon, { modifier, tier2 });
+        const on = `${dungeon} ${modifier}`;
+        expect(day.knockedOut, on).toBe(false);
+        expect(day.xp, on).toBeLessThan(bestXp);
+        expect(day.allXp, on).toBeLessThan(bestAll);
+        expect(day.earned, on).toBeLessThan(bestEarned);
+        // Pinned so a change is seen: trips, XP, and coins' worth after the fish, an hour.
+        expect([day.runs, day.xp, Math.round(day.earned)], on).toEqual(TRIPS[on]);
       }
-      const round = (n: number): number => Math.round(n * 100) / 100;
-      ratios[modifier] = [round(xp), round(earned), round(mean)];
+    },
+    240_000,
+  );
+
+  it('pays for its fish over a night, at the levels a dungeon is first come home from', () => {
+    for (const [dungeon, level, tier2] of [
+      ['brinebeards_grotto', 20, false],
+      ['thistlewood_burrow', 40, true],
+    ] as const) {
+      const night = idleHourOf(level, dungeon, { hours: 6, tier2 });
+      expect(night.knockedOut, dungeon).toBe(false);
+      expect(night.earned, dungeon).toBeGreaterThan(night.food);
     }
-    // Pinned so a change is seen: XP, earned and their mean against a plain day.
-    expect(ratios).toEqual(GROTTO_DAYS);
   }, 240_000);
 });
 
@@ -991,127 +713,4 @@ describe('what a tier 2 potion is worth (S22)', () => {
       xp: (aided.skills[action.skill] ?? 0) - (plain.skills[action.skill] ?? 0),
     }).toEqual(TIER2_POTIONS[potion]);
   });
-});
-
-// Thistlewood Burrow by hand (wave 20): the second dungeon is the best active
-// content of tier 2, not strictly dominated by re-running the grotto. At
-// level 40, in the best tier-2 gear the level wears (tests/data/fighting.ts)
-// with 20 cooked swordfish, lane C's careful player (tests/scene/burrowBot.ts,
-// twelve seeds, a person's 0.4 s to react) clears it; an hour is the median
-// clear plus fifteen seconds of round trip, what falls the tables' average
-// (`handRunOf`), less the fish eaten as sold instead. The grotto is measured
-// the same way, re-run by the same level-40 character (lane C's grotto
-// player): far quicker than at 20, and nearly no fish. The burrow earns more
-// coins an hour than that by at least a tenth, and more XP; and more than the
-// best fight for money at 40 (`bestFightHour`). Not held: XP against an idle
-// fight. A dungeon's rooms are walked, its lanterns lit and its foes met a
-// few at a time, so by hand it pays well under half the XP of a fight back to
-// back (wave 21: 76,834 an hour against 190,055; the grotto by hand at 20 paid
-// 0.73 of that level's best fight). Wave 21: the cast as the tables have it
-// (`BURROW_CAST`), lane C's finished scene: 12 of 12 cleared, 191,858 coins
-// earned an hour against the grotto re-run's 151,210 and the hobgoblin's
-// 165,264.
-// The hour by hand is the bot's, which lane C may re-tune; only the run's
-// worth and XP are pinned.
-describe('Thistlewood Burrow by hand (wave 20)', () => {
-  const ROUND_TRIP_MS = 15_000;
-  const SEEDS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7919);
-  const median = (xs: readonly number[]): number =>
-    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-  const fish = CONTENT.items.cooked_swordfish!.value;
-
-  it('earns more an hour at level 40 than re-running the grotto, or the best fight for money', () => {
-    const hero = characterAt(40, { tier2: true, food: 20 });
-    const burrow = CONTENT.dungeons!.thistlewood_burrow!;
-    const grotto = CONTENT.dungeons!.brinebeards_grotto!;
-    const byHand = (
-      runs: readonly { cleared: boolean; ms: number; eaten: number }[],
-      run: { worth: number; xp: number },
-    ): { xp: number; earned: number; clears: number } => {
-      const cleared = runs.filter((r) => r.cleared);
-      const hours = (median(cleared.map((r) => r.ms)) + ROUND_TRIP_MS) / HOUR;
-      const eaten = median(runs.map((r) => r.eaten)) * fish;
-      return { xp: run.xp / hours, earned: (run.worth - eaten) / hours, clears: cleared.length };
-    };
-    const burrowRun = handRunOf(burrow);
-    const grottoRun = handRunOf(grotto);
-    // Pinned so a change is seen: a burrow run by its tables is worth about 31,285 coins and pays
-    // 10,665 XP (its foes at tier 2's 270%); the grotto's 10,086 and 3,230.
-    expect([Math.round(burrowRun.worth), burrowRun.xp]).toEqual([31285, 10665]);
-    expect([Math.round(grottoRun.worth), grottoRun.xp]).toEqual([10086, 3230]);
-    const fighter = fighterOf(hero, CONTENT);
-    const there = byHand(
-      SEEDS.map((seed) => playBurrow(fighter, seed, { reactMs: 400, monsters: BURROW_CAST })),
-      burrowRun,
-    );
-    const again = byHand(
-      SEEDS.map((seed) => playThrough(hero, seed, { reactMs: 400 })),
-      grottoRun,
-    );
-    expect(there.clears).toBeGreaterThanOrEqual(10);
-    expect(again.clears).toBe(12);
-    expect(there.earned / again.earned).toBeGreaterThan(1.1);
-    expect(there.xp / again.xp).toBeGreaterThan(1.1);
-    expect(there.earned).toBeGreaterThan(bestFightHour(40, true).earned);
-  }, 240_000);
-});
-
-// The Burrow's days by hand (wave 21), held as the grotto's are: every trade is
-// worth choosing and none is a must. An hour by hand on a modifier day pays
-// between 1.0 and 1.3 times a plain day's, by the mean of XP and coins' worth
-// earned (what falls, as settling pays it, less the swordfish eaten as sold
-// instead), and neither measure falls below 0.9 or passes 1.3. An hour is lane
-// C's careful player at combat 40 in the full tier-2 kit with 30 swordfish
-// (food to spare, so a day's cost in fish shows), twelve seeds, the median
-// clear plus fifteen seconds of round trip. Each day is cleared on at least
-// 10 of 12 (whether it is cleared often enough is lane C's measure, over 48).
-describe('the Burrow’s days by hand (wave 21)', () => {
-  const ROUND_TRIP_MS = 15_000;
-  const SEEDS = Array.from({ length: 12 }, (_, i) => (i + 1) * 7919);
-  const median = (xs: readonly number[]): number =>
-    [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
-  const burrow = CONTENT.dungeons!.thistlewood_burrow!;
-  const fish = CONTENT.items.cooked_swordfish!;
-  const fighter = fighterOf(characterAt(40, { tier2: true, food: 30 }), CONTENT);
-
-  const handHour = (modifier: string | null): { xp: number; earned: number; clears: number } => {
-    const effects = (modifier && CONTENT.modifiers![modifier]!.effects) || {};
-    // The scene feeds him as the day says (lane C's `foodUnder`), so the day is measured as meant.
-    const fed = beginBurrow(fighter, 1, modifier ?? undefined, BURROW_CAST).battle!.fighter.food!;
-    expect(fed.heals, String(modifier)).toBe(foodUnder(fish.heals!, effects));
-    const runs = SEEDS.map((seed) =>
-      playBurrow(fighter, seed, {
-        reactMs: 400,
-        monsters: BURROW_CAST,
-        ...(modifier ? { modifier } : {}),
-      }),
-    );
-    const cleared = runs.filter((run) => run.cleared);
-    const hours = (median(cleared.map((run) => run.ms)) + ROUND_TRIP_MS) / HOUR;
-    const run = handRunOf(burrow, effects);
-    const eaten = median(runs.map((r) => r.eaten)) * fish.value;
-    return { xp: run.xp / hours, earned: (run.worth - eaten) / hours, clears: cleared.length };
-  };
-
-  it('pays each trade 1.0 to 1.3 times a plain day’s hour by hand', () => {
-    const plain = handHour(null);
-    const ratios: Record<string, [number, number, number]> = {};
-    for (const modifier of burrow.modifiers!) {
-      const day = handHour(modifier);
-      expect(day.clears, modifier).toBeGreaterThanOrEqual(10);
-      const xp = day.xp / plain.xp;
-      const earned = day.earned / plain.earned;
-      const mean = (xp + earned) / 2;
-      expect(mean, modifier).toBeGreaterThanOrEqual(1);
-      expect(mean, modifier).toBeLessThanOrEqual(1.3);
-      for (const each of [xp, earned]) {
-        expect(each, modifier).toBeGreaterThanOrEqual(0.9);
-        expect(each, modifier).toBeLessThanOrEqual(1.3);
-      }
-      const round = (n: number): number => Math.round(n * 100) / 100;
-      ratios[modifier] = [round(xp), round(earned), round(mean)];
-    }
-    // Pinned so a change is seen: XP, earned and their mean against a plain day.
-    expect(ratios).toEqual(BURROW_DAYS);
-  }, 480_000);
 });

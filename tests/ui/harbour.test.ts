@@ -1,15 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIGURE2_H } from '../../src/art/character2';
 import { startFight } from '../../src/core/combat';
 import type { Content } from '../../src/core/content';
-import { settleRun } from '../../src/core/run';
 import { newGame, type GameState } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
 import { CONTENT } from '../../src/data';
 import { LocalStorageSaveService } from '../../src/persistence/LocalStorageSaveService';
 import { memoryPrefs, type Prefs } from '../../src/persistence/Prefs';
 import { mountApp, type App } from '../../src/ui/app';
-import { STRIP_TALLEST, stripScale } from '../../src/ui/nowDoing';
+import { STAGE_H } from '../../src/ui/atWork';
+import { STRIP_TALLEST } from '../../src/ui/nowDoing';
 import type { Shell } from '../../src/ui/view';
 
 // Wave 15, Cody: "let's make it more apparent we need to click the boat."
@@ -22,6 +21,12 @@ vi.mock('../../src/scene/townView', () => ({
     return { el: document.createElement('div') };
   },
 }));
+
+/** As it stands after a trip home from each of `dungeons`. */
+const cleared = (state: GameState, ...dungeons: string[]): GameState => ({
+  ...state,
+  dungeons: Object.fromEntries(dungeons.map((id) => [id, { clears: 1 }])),
+});
 
 let root: HTMLElement;
 let clock: number;
@@ -103,7 +108,7 @@ describe('the first-steps card', () => {
   });
 
   it('is not shown once the cave is cleared', () => {
-    playing(settleRun(newGame('Cody', clock), { cleared: 'tidepool_cave' }, CONTENT));
+    playing(cleared(newGame('Cody', clock), 'tidepool_cave'));
     expect(root.querySelector('[data-first-steps]')).toBeNull();
   });
 });
@@ -131,7 +136,7 @@ describe('the Town tab’s dot', () => {
     expect(dot()).toBeNull();
   });
 
-  it('goes when the chart is opened for "To the harbour", or a dungeon is rowed out to', () => {
+  it('goes when the chart is opened for "To the harbour", or the hero is sent to a dungeon', () => {
     playing();
     press('To the harbour');
     expect(dot()).not.toBeNull();
@@ -143,7 +148,7 @@ describe('the Town tab’s dot', () => {
     clock += 5000;
     playing();
     tab('town');
-    shell!.keepRun!({ dungeon: 'tidepool_cave', scene: 1, spoils: {}, data: {} });
+    expect(shell!.sendIdle!('tidepool_cave')).toBe(true);
     expect(dot()).toBeNull();
   });
 
@@ -165,10 +170,12 @@ describe('the Town tab’s dot', () => {
         },
       },
     };
-    let state = newGame('Cody', clock);
-    state = settleRun(state, { cleared: 'tidepool_cave' }, CONTENT);
-    state = settleRun(state, { cleared: 'brinebeards_grotto' }, CONTENT);
-    state = settleRun(state, { cleared: 'thistlewood_burrow' }, CONTENT);
+    let state = cleared(
+      newGame('Cody', clock),
+      'tidepool_cave',
+      'brinebeards_grotto',
+      'thistlewood_burrow',
+    );
     // A breath short of combat level 2, fighting rats.
     const almost = xpForLevel(2) - 1;
     state = {
@@ -192,14 +199,12 @@ describe('the Town tab’s dot', () => {
   });
 
   it('is not worn by a character with every open dungeon cleared', () => {
-    let state = newGame('Cody', clock);
-    state = settleRun(state, { cleared: 'tidepool_cave' }, CONTENT);
-    state = settleRun(state, { cleared: 'brinebeards_grotto' }, CONTENT);
+    const fresh = newGame('Cody', clock);
     // Wave 20: the grotto's clear opens the burrow, which wears the dot until it is cleared too.
-    playing(state);
+    playing(cleared(fresh, 'tidepool_cave', 'brinebeards_grotto'));
     expect(dot()).not.toBeNull();
     root.replaceChildren();
-    playing(settleRun(state, { cleared: 'thistlewood_burrow' }, CONTENT));
+    playing(cleared(fresh, 'tidepool_cave', 'brinebeards_grotto', 'thistlewood_burrow'));
     expect(dot()).toBeNull();
   });
 });
@@ -252,19 +257,10 @@ describe('the "now doing" strip', () => {
     expect(resting.h).toBe(fishing.h);
   });
 
-  it('shows him at least 0.6 CSS pixels an art pixel where he fits, in whole device pixels', () => {
-    expect([1, 2, 2.625, 3, 3.5].map((dpr) => stripScale(dpr))).toEqual([1, 1, 2, 2, 2]);
-    for (const dpr of [2.625, 3]) {
-      expect(stripScale(dpr) / dpr).toBeGreaterThanOrEqual(0.6);
-      expect((stripScale(dpr) - 1) / dpr).toBeLessThan(0.6);
-    }
-  });
-
-  it('never stands him taller than the cap on a phone, so the strip is no taller at 2x than at 3x', () => {
-    for (const dpr of [2, 2.625, 3, 3.5]) {
-      expect((stripScale(dpr) * FIGURE2_H) / dpr, `at ${dpr}x`).toBeLessThanOrEqual(STRIP_TALLEST);
-    }
-    // At 2x the next whole size up would be 72 CSS tall (the strip was 75).
-    expect((2 * FIGURE2_H) / 2).toBeGreaterThan(STRIP_TALLEST);
+  it('is no taller than its cap, so the strip never crowds the screen above it', () => {
+    playing({ action: { id: 'chop_pine', progressMs: 0 } });
+    const stage = q<HTMLCanvasElement>('[data-now-doing] .work-stage');
+    expect(parseFloat(stage.style.height)).toBeGreaterThan(STRIP_TALLEST * 0.6);
+    expect(parseFloat(stage.style.height)).toBeLessThanOrEqual(Math.max(STRIP_TALLEST, STAGE_H));
   });
 });

@@ -22,16 +22,15 @@ import {
 } from './combat';
 import type { Content, DungeonDef, DungeonFoe, ModifierEffects } from './content';
 import { dungeonDef } from './dungeons';
+import { firstClearOf } from './run';
 import { combatStyle, equipmentTotals } from './equipment';
 import {
   dailyModifier,
   effectsOf,
   foeUnder,
-  foodUnder,
-  heroMaxHitUnder,
-  idleModifier,
   localDay,
   mayIdle,
+  modifierDef,
   modifierOn,
   scaled,
 } from './progress';
@@ -46,39 +45,32 @@ import {
 import { Trained } from './xp';
 
 /**
- * A dungeon run idle (S16: "send the hero through it idle"): once a dungeon
- * has been cleared by hand, the hero can be sent through it over and over as
- * the idle task, live or away. Each rule in a sentence:
+ * Trips to a dungeon (S16; Cody, Dec 2026: "Let's make them idle
+ * dungeons/trips"): the hero is sent there by boat, over and over, as the
+ * idle task, live or away. Each rule in a sentence:
  *
- * - A run is the dungeon's rooms in order (`DungeonDef.idle.rooms`): a walk
+ * - A trip is the dungeon's rooms in order (`DungeonDef.idle.rooms`): a walk
  *   to each, then everyone met there at once, every one of them striking the
  *   hero from the moment they are met, the hero striking the first still up.
  *   The blows are idle combat's own (`src/core/fight.ts`, `combat.ts`): the
  *   same ratings, chances, max hits, waits and XP, on the dungeon's own cast
- *   rows. What a hand only does in a scene (stepping out of a heavy blow,
- *   bracing, the tide) is not part of it: the hero sent alone is taken to
- *   have stepped out of what is telegraphed, and to have done nothing clever.
- * - No breather between foes, as in a dungeon; the hero eats from the food
- *   slot by idle combat's rule (under the eating line, after a blow lands).
- * - Between runs the hero rows home and back (`tripMs`), healing a hit point
- *   every `REGEN_MS` of it; a new run starts at once on the far side.
- * - Each run is played under the day's modifier as it sets out
- *   (`modifierOn` the local day of the run's calendar) if that is a kind
- *   one: its fight effects (`foeUnder`, `heroMaxHitUnder`, `foodUnder`) and
- *   rewards (`loot` on the regular drops, `coins`, `xp`) through the same
- *   effects as a hand run. A trade day is played plain, its catch and its
- *   bonus both left out (`idleModifier`, wave 18): the hero sent alone cannot
- *   bring more fish for a hard day, so a night away never ends at midnight.
- * - Only a share of what falls is kept (`lootPercent`: each drop, and a
- *   kill's coins, kept on a roll), and the rarest things (`activeOnly`) never
- *   fall idle. No first-clear reward and no challenge is ever paid idle, and
- *   an idle run is never a clear.
- * - Kills count to the bestiary and to a bounty held, as a dungeon's kills
- *   do; with auto bounty on, the kill that finishes one hands it in and
- *   takes the next, and the runs go on.
- * - Knocked out, the runs are over and the hero comes round as from any
+ *   rows.
+ * - No breather between foes; the hero eats from the food slot by idle
+ *   combat's rule (under the eating line, after a blow lands).
+ * - Between trips the hero rows home and back (`tripMs`), healing a hit point
+ *   every `REGEN_MS` of it; a new trip starts at once on the far side.
+ * - Each trip is made under the day's modifier as it sets out (`modifierOn`
+ *   the local day of the trips' calendar): slower foes (`foeUnder`), or more
+ *   found (`loot` on the regular drops, `coins`).
+ * - A trip that comes home is a clear: it opens what the dungeon's first clear
+ *   opens, pays its first-clear reward the first time, and remembers the
+ *   modifier it was made under. One that ends in a knock-out is not, but keeps
+ *   what was found.
+ * - Kills count to the bestiary and to a bounty held; with auto bounty on, the
+ *   kill that finishes one hands it in and takes the next, and the trips go on.
+ * - Knocked out, the trips are over and the hero comes round as from any
  *   knock-out; out of arrows, likewise over. Potions help no combat, so none
- *   helps an idle run.
+ *   helps a trip.
  *
  * Time: chance, so walked event by event (each walk's end, each blow, in the
  * order they fall; at the same moment the hero strikes first, then the foes in
@@ -111,7 +103,7 @@ function setOutMs(dungeon: DungeonDef): number {
 }
 
 /**
- * Send the hero through a dungeon idle, from `now` on the app's clock with
+ * Send the hero on trips to a dungeon, from `now` on the app's clock with
  * the phone `utcOffset` minutes ahead of UTC (for the day's modifier). It
  * stops whatever else was running; asking again for the one running changes
  * nothing, so a double tap loses nothing.
@@ -125,9 +117,9 @@ export function startIdleRun(
 ): ResultOf {
   if (state.idleRun?.dungeon === dungeonId) return { ok: true, state };
   const shape = idleOf(dungeonDef(content, dungeonId));
-  if (!shape) return { ok: false, reason: 'That dungeon cannot be run idle.' };
+  if (!shape) return { ok: false, reason: 'The boat cannot take you there.' };
   if (!mayIdle(state, dungeonId, content)) {
-    return { ok: false, reason: `Clear ${shape.dungeon.name} by hand first.` };
+    return { ok: false, reason: shape.dungeon.unlockText };
   }
   if (combatStyle(state, content) === 'ranged' && !state.equipment.ammo) {
     return { ok: false, reason: 'A bow needs arrows. Ready some first.' };
@@ -146,7 +138,7 @@ export function startIdleRun(
         dungeon: dungeonId,
         clock: Math.max(0, Math.floor(now)),
         utcOffset: offset,
-        modifier: idleModifier(content, dailyModifier(now, dungeonId, content, offset)),
+        modifier: dailyModifier(now, dungeonId, content, offset),
         room: 0,
         walkMs: setOutMs(shape.dungeon),
         hp,
@@ -169,9 +161,8 @@ export function stopIdleRun(state: GameState): GameState {
 }
 
 /**
- * Set the runs' calendar to the app's clock: when the idle clock starts again
- * after a dungeon played by hand, and after time away is paid (a gap longer
- * than the 24-hour cap is not all paid). Only the calendar moves: nothing is
+ * Set the trips' calendar to the app's clock after time away is paid (a gap
+ * longer than the 24-hour cap is not all paid). Only the calendar moves: nothing is
  * paid, and the run under way keeps the modifier it set out with.
  */
 export function alignIdleClock(state: GameState, now: number, utcOffset = 0): GameState {
@@ -205,7 +196,6 @@ function walkIdle(
   const { dungeon, cast } = shape;
   const idle = dungeon.idle!;
   if (run.foes.some((foe) => !cast.has(foe.id))) return { state: leaveTask(state), left: ms };
-  const activeOnly = new Set(idle.activeOnly ?? []);
 
   const totals = equipmentTotals(state, content);
   const ranged = totals.style === 'ranged';
@@ -218,8 +208,8 @@ function walkIdle(
   const healing = state.food ? (content.items[state.food.item]?.heals ?? 0) : 0;
 
   let { room, walkMs, hp, playerMs, runs, kills, coins, eaten, arrows } = run;
-  // A run saved before wave 18 may have set out under a trade day: from now it is played plain.
-  let modifier = idleModifier(content, run.modifier);
+  // A trip saved under a day the tables no longer hold is a plain one.
+  let modifier = run.modifier && modifierDef(content, run.modifier) ? run.modifier : null;
   let foes: IdleFoe[] = run.foes.map((foe) => ({ ...foe }));
   let food = state.food?.qty ?? 0;
   let ammo = state.equipment.ammo?.qty ?? 0;
@@ -227,6 +217,8 @@ function walkIdle(
   let bank: Record<string, number> | null = null;
   let records: Record<string, MonsterRecord> | null = null;
   let finished = 0;
+  /** The days' modifiers the trips that came home were made under. */
+  const under = new Set(state.dungeons[run.dungeon]?.modifiers ?? []);
   let ended: IdleRunEnd | null = null;
   let time = ms;
   let hunting = state.bounty;
@@ -235,15 +227,12 @@ function walkIdle(
 
   /** The run's foes as its modifier makes them, worked out once a run. */
   let effects: ModifierEffects = effectsOf(content, modifier);
-  let heals = foodUnder(healing, effects);
   const rows = new Map<string, DungeonFoe>();
   const rowsUnder = (): void => {
     rows.clear();
     for (const [id, foe] of cast) rows.set(id, foeUnder(foe, effects));
-    heals = foodUnder(healing, effects);
   };
   rowsUnder();
-  const gain = (amount: number): number => scaled(amount, effects.xp);
 
   const claim = (): void => {
     const level = combatLevelOf(
@@ -282,10 +271,7 @@ function walkIdle(
     });
     record.kills += 1;
     if (hunting?.monster === foe.id && hunted < hunting.count) hunted += 1;
-    const kept = (): boolean => dice.next() * 100 < idle.lootPercent;
-    // The purse is one drop: kept whole or not at all.
-    const purse = dice.between(row.coins[0], row.coins[1]);
-    if (kept()) coins += scaled(purse, effects.coins);
+    coins += scaled(dice.between(row.coins[0], row.coins[1]), effects.coins);
     const drop = (item: string, qty: number): void => {
       if (qty <= 0) return;
       loot[item] = (loot[item] ?? 0) + qty;
@@ -293,16 +279,15 @@ function walkIdle(
       if (!record.seen.includes(item)) record.seen.push(item);
     };
     for (const { item, min, max } of row.always) {
-      if (activeOnly.has(item) || !kept()) continue;
       drop(item, scaled(dice.between(min, max), effects.loot));
     }
     for (const { item, min, max, oneIn } of row.rare) {
-      if (activeOnly.has(item) || dice.next() * oneIn >= 1 || !kept()) continue;
+      if (dice.next() * oneIn >= 1) continue;
       drop(item, dice.between(min, max));
     }
     if (row.pick && row.pick.items.length > 0 && dice.next() * row.pick.oneIn < 1) {
       const item = row.pick.items[Math.floor(dice.next() * row.pick.items.length)]!;
-      if (!activeOnly.has(item) && kept()) drop(item, 1);
+      drop(item, 1);
     }
     if (state.autoBounty && hunting && hunting.monster === foe.id && hunted >= hunting.count) {
       claim();
@@ -331,9 +316,10 @@ function walkIdle(
     room = 0;
     // Rowing home and back: a hit point every REGEN_MS of it, at once.
     hp = Math.min(maxHpFor(vitality.level), hp + Math.floor(idle.tripMs / REGEN_MS));
-    // The next run sets out under its own day's modifier, if it is a kind one.
+    if (modifier) under.add(modifier);
+    // The next trip sets out under its own day's modifier.
     const at = run.clock + (ms - time);
-    modifier = idleModifier(content, modifierOn(localDay(at, run.utcOffset), dungeon.id, content));
+    modifier = modifierOn(localDay(at, run.utcOffset), dungeon.id, content);
     effects = effectsOf(content, modifier);
     rowsUnder();
     walkMs = setOutMs(dungeon);
@@ -348,12 +334,12 @@ function walkIdle(
     const target = foes[0]!;
     const row = rows.get(target.id)!;
     if (dice.next() < hitChance(attackRating(attacking.level, totals.attack), row.defence)) {
-      const most = heroMaxHitUnder(maxHitFor(attacking.level, totals.strength), effects);
+      const most = maxHitFor(attacking.level, totals.strength);
       const dealt = Math.min(dice.between(1, most), target.hp);
       target.hp -= dealt;
       const earned = foeXp(XP_PER_DAMAGE * dealt, row);
-      attacking.add(gain(earned));
-      vitality.add(gain(Math.floor(earned / 2)));
+      attacking.add(earned);
+      vitality.add(Math.floor(earned / 2));
     }
     if (target.hp === 0) {
       foes.shift();
@@ -369,16 +355,15 @@ function walkIdle(
     if (dice.next() < hitChance(row.attack, defenceRating(defence.level, totals.armour))) {
       hp -= dice.between(1, row.maxHit);
     }
-    defence.add(gain(earned));
-    vitality.add(gain(Math.floor(earned / 2)));
+    defence.add(earned);
+    vitality.add(Math.floor(earned / 2));
     if (hp <= 0) {
       ended = 'died';
       return;
     }
-    if (effects.noFood) return;
     const most = maxHpFor(vitality.level);
-    while (food > 0 && heals > 0 && hp * 100 < state.eatAt * most) {
-      hp = Math.min(most, hp + heals);
+    while (food > 0 && healing > 0 && hp * 100 < state.eatAt * most) {
+      hp = Math.min(most, hp + healing);
       food -= 1;
       eaten += 1;
     }
@@ -478,8 +463,19 @@ function walkIdle(
     const record = state.dungeons[dungeon.id] ?? { clears: 0 };
     next.dungeons = {
       ...state.dungeons,
-      [dungeon.id]: { ...record, idleRuns: (record.idleRuns ?? 0) + finished },
+      [dungeon.id]: {
+        ...record,
+        clears: record.clears + finished,
+        idleRuns: (record.idleRuns ?? 0) + finished,
+        ...(under.size > 0 ? { modifiers: [...under] } : {}),
+      },
     };
+    // The first ever home from there brings its reward once, on top of what was found.
+    if (record.clears === 0) {
+      next.bank = { ...next.bank };
+      for (const { item, qty } of firstClearOf(dungeon, content))
+        next.bank[item] = (next.bank[item] ?? 0) + qty;
+    }
   }
   if (paid) {
     next.coins = (next.coins ?? state.coins) + paid.coins - state.coins;

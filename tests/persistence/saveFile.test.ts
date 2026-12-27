@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { seedFrom } from '../../src/core/rng';
+import type { RunSpoils } from '../../src/core/run';
 import { GAME_STATE_VERSION, newGame, type GameState } from '../../src/core/state';
 import { SAVE_FILE_GAME, readSave, writeSaveExport } from '../../src/persistence/saveFile';
 
@@ -316,7 +317,8 @@ describe('save export and import', () => {
             knockedOut: false,
             kills: 3,
           },
-        },
+          // An old run's own words for itself, kept as they were.
+        } as RunSpoils,
         data: { room: 'store' },
       },
     };
@@ -415,7 +417,10 @@ describe('save export and import', () => {
 
   it('says so when the text is not a save', () => {
     for (const text of ['', 'hello', '{"game":"other","save":{}}', '[]']) {
-      expect(readSave(text)).toEqual({ ok: false, reason: "That isn't a Hearth & Harbour save." });
+      expect(readSave(text)).toEqual({
+        ok: false,
+        reason: "That isn't a Candle Coast: Hearth save.",
+      });
     }
   });
 

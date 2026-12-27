@@ -1,4 +1,5 @@
 import { itemIcon } from '../art/icons';
+import { listed as listedAchievements } from '../core/achievements';
 import type { Content, FurnishingDef, SpotDef } from '../core/content';
 import { wornItemIds } from '../core/equipment';
 import {
@@ -64,7 +65,7 @@ export function furnishingEffect(def: FurnishingDef, content: Content): string |
     return `Rested work pays ${REST_XP + effect.percent}% more XP, not ${REST_XP}%.`;
   }
   if (def.spots) return `Shows ${def.spots.length} things you have found.`;
-  if (def.trophies) return 'Shows a trophy from each dungeon you clear by hand.';
+  if (def.trophies) return 'Shows a trophy from each dungeon you clear.';
   if (def.stars) return 'Shows a star for each achievement you earn.';
   return null;
 }
@@ -271,12 +272,12 @@ function account(state: GameState, def: FurnishingDef, content: Content): HTMLEl
           class: won.has(trophy.id) ? 'perk-name' : 'muted',
           text: won.has(trophy.id) ? `${trophy.name}: ` : 'A bare plaque: ',
         }),
-        won.has(trophy.id) ? trophy.description : `clear ${dungeon?.name ?? 'a dungeon'} by hand.`,
+        won.has(trophy.id) ? trophy.description : `clear ${dungeon?.name ?? 'a dungeon'}.`,
       ]);
     });
   }
   if (def.stars) {
-    const of = Object.keys(content.achievements ?? {}).length;
+    const of = listedAchievements(state, content).length;
     return [
       h('p', {
         class: 'small',

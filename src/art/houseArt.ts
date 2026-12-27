@@ -1,38 +1,28 @@
 /**
- * The door to the house's inside (S18, src/art/house2/): the menus say, by
- * the game's own ids, what is built, what stands where, what is won, and get
- * back a print of the whole house cut open, `DETAIL` dots to an art pixel, to
- * draw at any scale. Unknown ids are left out, never thrown on.
- *
- * Nothing is lit or laid out here for the game to measure: where things are
- * is in house2/plan.ts, as numbers, and re-exported.
+ * The house, cut open: its walls, its rooms and everything that can be built
+ * in it, each printed in ink by day and by lamplight (`ink/house`), and laid
+ * together here with what is shown in it.
  */
-import { WARDROBE2, stackFigure } from './figure2/dress';
-import { outlineIn } from './figure2/engine';
-import { FIGURE2_ANCHOR_X, FIGURE2_SOLE_Y, ITEM_LAYERS2, characterBody2 } from './character2';
-import { itemIconPicture } from './icons';
-import { DAY, DUSK, GLOW_RGB } from './palette';
-import { rasterize, shines, type Glow, type RgbaImage } from './raster';
-import { shed } from './print/light';
-import { cell, matOf, stepOf, tgrid, type TGrid } from './town2/cells';
-import { DETAIL, rasterize2 } from './town2/raster';
-import { paletteFor, type Mat, type TimeOfDay } from './town2/ramps';
-import { cabinetShine, fire, furnish, trophy } from './house2/pieces';
+import facts from '../ink/house.json';
+import { gearArt } from '../ink/hero';
+import { INK_DOTS, sheet, tint, type Print } from '../ink/ink';
+import { DUSK_DARK, lightColour } from '../ink/hero';
+import { INK } from '../ink/marks';
+import iconFacts from '../ink/icons.json';
 import {
-  FIRE2_FRAMES,
   HOUSE2_H,
   HOUSE2_W,
   ROOMS2,
   SPOT2,
   STAND_AT,
   STAND_PREFIX,
+  STARS2,
   STARS2_MOST,
-  TROPHY2,
-  WALL,
 } from './house2/plan';
-import { shell } from './house2/rooms';
 
 export * from './house2/plan';
+
+export type TimeOfDay = 'day' | 'dusk';
 
 /** What to draw, in the game's ids. */
 export interface HouseScene {
@@ -45,164 +35,299 @@ export interface HouseScene {
   readonly stars: number;
 }
 
-/** A wearer of nothing but wood: the body in pale pine, with no face to speak of. */
-const DUMMY: Partial<Record<Mat, Mat>> = {
-  skin: 'pinewood',
-  hair: 'pinewood',
-  brow: 'pinewood',
-  eye: 'pinewood',
+/** Each print's place on the whole picture, in dots. */
+const AT = facts as unknown as Readonly<Record<string, readonly [number, number, number, number]>>;
+
+/** Everything there is to build, from the back of the house to the front, and what each brings with it. */
+const ORDER: readonly (readonly [string, readonly string[]])[] = [
+  ['loft', ['loft']],
+  ['cabinet', ['cabinet']],
+  ['bed', ['bed']],
+  ['hide_rug', ['hide_rug']],
+  ['armour_stand', ['armour_stand']],
+  ['cellar', ['cellar']],
+  ['workbench', ['workbench']],
+  ['still', ['still']],
+  ['hearth', ['fireback', 'hearth']],
+  ['star_chart', ['star_chart']],
+  ['trophy_wall', ['trophy_wall']],
+  ['weapon_rack', ['weapon_rack']],
+  ['kitchen', ['kitchen']],
+  ['chandelier', ['chandelier']],
+  ['rug', ['rug']],
+  ['table', ['table']],
+];
+const TROPHIES: Readonly<Record<string, string>> = {
+  tidepool_cave: 'trophy0',
+  brinebeards_grotto: 'trophy1',
+  thistlewood_burrow: 'trophy2',
+};
+/** The stand's gear, printed 400 dots to the metre, to the house's 44 art pixels. */
+const STAND_SIZE = 0.33;
+
+type Ctx = CanvasRenderingContext2D;
+/** The house laid together at `k` dots an art pixel, or null until every print of it is in. */
+export interface HousePrint {
+  readonly needs: readonly Print<unknown>[];
+  draw(c: Ctx, k: number): void;
+}
+
+const print = (id: string, time: TimeOfDay): Print<ImageBitmap> =>
+  sheet(`house/${id}.${time}.webp`);
+function put(c: Ctx, id: string, time: TimeOfDay, k: number): void {
+  const [x, y, w, h] = AT[id]!;
+  const s = k / INK_DOTS;
+  const image = print(id, time).now;
+  if (image) c.drawImage(image, x * s, y * s, w * s, h * s);
+}
+
+/** A wooden stand for armour: a post, a bar for the shoulders and a block for a head. */
+function dummy(c: Ctx, k: number): void {
+  c.save();
+  c.scale(k, k);
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  const post = (): void => {
+    c.beginPath();
+    c.moveTo(0, -4);
+    c.lineTo(0, -60);
+    c.moveTo(-11, -56);
+    c.quadraticCurveTo(0, -60, 11, -56);
+    c.moveTo(-6, -33);
+    c.lineTo(6, -33);
+  };
+  for (const [colour, w] of [
+    [INK, 6.4],
+    ['#a86f40', 4.2],
+  ] as const) {
+    c.strokeStyle = colour;
+    c.lineWidth = w;
+    post();
+    c.stroke();
+  }
+  c.beginPath();
+  c.ellipse(0, -69, 5.4, 7, 0, 0, 7);
+  c.fillStyle = '#c08a55';
+  c.strokeStyle = INK;
+  c.lineWidth = 2.2;
+  c.stroke();
+  c.fill();
+  c.beginPath();
+  c.ellipse(2.4, -68, 2.6, 5.6, 0, 0, 7);
+  c.fillStyle = '#8c5930';
+  c.fill();
+  c.restore();
+}
+
+/** Stars earned, pricked on the chart in rows. */
+function stars(c: Ctx, k: number, n: number): void {
+  c.save();
+  c.scale(k, k);
+  for (let i = 0; i < Math.min(n, STARS2_MOST); i++) {
+    const x = STARS2.x + (i % STARS2.across) * STARS2.step;
+    const y = STARS2.y + Math.floor(i / STARS2.across) * STARS2.rowStep;
+    c.beginPath();
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4;
+      const r = j % 2 ? 0.7 : 2.2;
+      c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    c.closePath();
+    c.fillStyle = '#ffd98a';
+    c.fill();
+  }
+  c.restore();
+}
+
+/** What gives light after dark: where, how far, how strongly and in which room, by what brings it. */
+const LAMPS: Readonly<
+  Record<string, readonly (readonly [number, number, number, number, keyof typeof ROOMS2])[]>
+> = {
+  hearth: [[302, 254, 170, 1, 'hall']],
+  chandelier: [[127, 186, 120, 0.9, 'hall']],
+  table: [[181, 238, 60, 0.6, 'hall']],
+  workbench: [[150, 318, 120, 0.95, 'cellar']],
+  still: [[290, 384, 110, 0.9, 'cellar']],
+  loft: [[74, 118, 260, 0.62, 'loft']],
+  cellar: [[74, 330, 90, 0.4, 'cellar']],
 };
 
-/** The armour stand's figure in these items: a wooden body, dressed; outlined, 56 x 72. */
-export function standFigure(items: readonly string[]): TGrid {
-  const gear = items.flatMap((id) => {
-    const layer = ITEM_LAYERS2[id];
-    return layer ? [layer] : [];
-  });
-  const slots = new Set<string>();
-  const parts = gear.flatMap((id) => {
-    const def = WARDROBE2.gear.find((g) => g.id === id);
-    if (!def || slots.has(def.slot)) return [];
-    slots.add(def.slot);
-    return [...def.parts];
-  });
-  const body = WARDROBE2.bodies.find((b) => b.id === characterBody2(gear))!;
-  // The body is turned to wood before the gear goes on, so a bare arm is wood and a sleeve is not.
-  const wooden = stackFigure(body.parts);
-  const g = tgrid(wooden.w, wooden.h);
-  wooden.d.forEach((c, i) => {
-    const mat = matOf(c);
-    if (!mat) return;
-    const step = mat === 'eye' ? 3 : Math.min(4, stepOf(c));
-    g.d[i] = cell(DUMMY[mat] ?? mat, step);
-  });
-  const dressed = stackFigure([...body.parts, ...parts]);
-  const bare = stackFigure(body.parts);
-  dressed.d.forEach((c, i) => {
-    if (c !== bare.d[i]) {
-      // A cast shadow on bare skin is still the body's, a step darker.
-      const mat = matOf(c);
-      g.d[i] = mat && DUMMY[mat] && matOf(bare.d[i]!) === mat ? cell(DUMMY[mat]!, stepOf(c)) : c;
+/** The loft's own shape, inside the thatch. */
+const UNDER_THE_EAVES = [
+  [12, 141],
+  [12, 117],
+  [92, 36],
+  [268, 36],
+  [348, 117],
+  [348, 141],
+] as const;
+
+/** The sky over the roof: a flat wash, with stars in it after dark. */
+function sky(c: Ctx, k: number, time: TimeOfDay): void {
+  c.save();
+  c.scale(k, k);
+  c.fillStyle = time === 'day' ? '#a9cfc9' : '#1b2348';
+  c.fillRect(0, 0, HOUSE2_W, 200);
+  if (time === 'dusk') {
+    c.fillStyle = '#ffe2a0';
+    for (const [x, y, r] of [
+      [14, 18, 0.9],
+      [31, 41, 0.6],
+      [22, 63, 0.7],
+      [44, 12, 0.6],
+      [8, 86, 0.6],
+      [331, 14, 0.8],
+      [349, 44, 0.7],
+      [320, 30, 0.6],
+      [341, 74, 0.7],
+    ] as const) {
+      c.beginPath();
+      c.arc(x, y, r, 0, 7);
+      c.fill();
     }
-  });
-  return outlineIn(g);
+  }
+  c.restore();
 }
 
-/** Lays one print over another with its corner at (x, y), in art pixels. */
-function over(out: RgbaImage, px: RgbaImage, x: number, y: number): void {
-  const x0 = x * DETAIL;
-  const y0 = y * DETAIL;
-  for (let j = 0; j < px.height; j++)
-    for (let i = 0; i < px.width; i++) {
-      const X = x0 + i;
-      const Y = y0 + j;
-      if (X < 0 || X >= out.width || Y < 0 || Y >= out.height) continue;
-      const from = (j * px.width + i) * 4;
-      const a = px.data[from + 3]! / 255;
-      if (!a) continue;
-      const to = (Y * out.width + X) * 4;
-      for (let c = 0; c < 3; c++)
-        out.data[to + c] = px.data[from + c]! * a + out.data[to + c]! * (1 - a);
-      out.data[to + 3] = Math.max(out.data[to + 3]!, px.data[from + 3]!);
-    }
+export function housePrint(scene: HouseScene, time: TimeOfDay): HousePrint {
+  const plain = houseIn(scene, 'day');
+  if (time === 'day') return plain;
+  const dark = houseIn(scene, 'dusk');
+  const lamps = scene.built.flatMap((id) => LAMPS[id] ?? []);
+  return {
+    needs: [...dark.needs, ...plain.needs],
+    /** The house in the dark, and over it the house by day, warmed, wherever lamplight falls. */
+    draw(c, k) {
+      dark.draw(c, k);
+      const w = Math.round(HOUSE2_W * k);
+      const h = Math.round(HOUSE2_H * k);
+      const page = (): Ctx => {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        return canvas.getContext('2d')!;
+      };
+      const lit = page();
+      lit.imageSmoothingQuality = 'high';
+      plain.draw(lit, k);
+      lit.globalCompositeOperation = 'multiply';
+      lit.fillStyle = 'rgb(255 214 158)';
+      lit.fillRect(0, 0, w, h);
+      const pools = page();
+      for (const [x, y, r, strength, room] of lamps) {
+        const { wall, floor } = ROOMS2[room];
+        pools.save();
+        pools.beginPath();
+        if (room === 'loft') for (const [px, py] of UNDER_THE_EAVES) pools.lineTo(px * k, py * k);
+        else pools.rect(wall.x * k, wall.y * k, wall.w * k, (floor[1] - wall.y) * k);
+        pools.clip();
+        const g = pools.createRadialGradient(x * k, y * k, 0, x * k, y * k, r * k);
+        // In steps, as light is inked everywhere else: bright, a softer ring, then the dark.
+        for (const [at, a] of [
+          [0, 1],
+          [0.42, 0.95],
+          [0.5, 0.66],
+          [0.72, 0.56],
+          [0.8, 0.26],
+          [1, 0],
+        ] as const)
+          g.addColorStop(at, `rgb(0 0 0 / ${a * strength})`);
+        pools.fillStyle = g;
+        pools.fillRect(0, 0, w, h);
+        pools.restore();
+      }
+      lit.globalCompositeOperation = 'destination-in';
+      lit.drawImage(pools.canvas, 0, 0);
+      c.drawImage(lit.canvas, 0, 0);
+      lit.canvas.width = pools.canvas.width = 0;
+    },
+  };
 }
 
-/** Sheds a light over the room it is in and no other: a fire in the hall does not shine through the floor. */
-function lightRoom(out: RgbaImage, glow: Glow): void {
-  const { loft, hall, cellar } = ROOMS2;
-  const [y0, y1] =
-    glow.y < loft.floor[1]
-      ? [loft.wall.y, loft.floor[1]]
-      : glow.y < hall.floor[1]
-        ? [hall.wall.y, hall.floor[1]]
-        : [cellar.wall.y, cellar.floor[1]];
-  const w = (HOUSE2_W - 2 * WALL) * DETAIL;
-  const h = (y1 - y0) * DETAIL;
-  const row = (y: number): number => ((y0 * DETAIL + y) * out.width + WALL * DETAIL) * 4;
-  const data = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) data.set(out.data.subarray(row(y), row(y) + w * 4), y * w * 4);
-  shed({ width: w, height: h, data }, DETAIL, {
-    x: glow.x - WALL,
-    y: glow.y - y0,
-    radius: glow.radius,
-    strength: glow.strength,
-    rgb: glow.rgb ?? GLOW_RGB,
-  });
-  for (let y = 0; y < h; y++) out.data.set(data.subarray(y * w * 4, (y + 1) * w * 4), row(y));
-}
-
-/** The whole house printed: 360 x 418 art pixels, `DETAIL` dots each. Pure: no canvas, no clock. */
-export function housePixels(scene: HouseScene, time: TimeOfDay): RgbaImage {
-  const palette = paletteFor(time);
+function houseIn(scene: HouseScene, time: TimeOfDay): HousePrint {
   const built = new Set(scene.built);
-  const g = tgrid(HOUSE2_W, HOUSE2_H);
-  shell(g, { loft: built.has('loft'), cellar: built.has('cellar'), night: palette.lightsOn });
-  const glows = furnish(g, built, Math.min(scene.stars, STARS2_MOST));
-  if (built.has('trophy_wall'))
-    for (const id of scene.trophies) {
-      const spot = TROPHY2[id];
-      const pic = spot && trophy(id);
-      if (!pic) continue;
-      const l = tgrid(pic.w, pic.h);
-      l.d.set(pic.d);
-      stampAt(g, l, spot.x - pic.w / 2, spot.y - pic.h / 2);
-    }
-  if (built.has('armour_stand') && built.has('loft')) {
-    const worn = Object.entries(scene.shown)
-      .filter(([spot]) => spot.startsWith(STAND_PREFIX))
-      .map(([, item]) => item);
-    stampAt(g, standFigure(worn), STAND_AT.x - FIGURE2_ANCHOR_X, STAND_AT.y - FIGURE2_SOLE_Y);
-  }
-  const out = rasterize2({ grid: g, glows: [] }, palette, DETAIL);
-
-  // Icons are the first scale's drawings, in the menus' own palette at this hour.
-  for (const [id, spot] of Object.entries(SPOT2)) {
+  const loft = built.has('loft');
+  const cellar = built.has('cellar');
+  const parts: string[] = ['shell'];
+  for (const [id, prints] of ORDER) if (built.has(id)) parts.push(...prints);
+  if (!loft) parts.push('loft_shut');
+  if (!cellar) parts.push('cellar_shut');
+  if (loft) parts.push('ladder_loft');
+  if (cellar) parts.push('ladder_cellar');
+  const trophies = built.has('trophy_wall')
+    ? scene.trophies.flatMap((id) => (TROPHIES[id] ? [TROPHIES[id]] : []))
+    : [];
+  const onStand = Object.entries(scene.shown)
+    .filter(([spot]) => spot.startsWith(STAND_PREFIX))
+    .map(([, item]) => item);
+  const stand = built.has('armour_stand') && loft ? gearArt(onStand, STAND_SIZE) : null;
+  const shelf = Object.entries(SPOT2).flatMap(([id, spot]) => {
     const item = scene.shown[id];
-    if (!item || !built.has(id.split('.')[0]!)) continue;
-    const pic = itemIconPicture(item);
-    if (!pic) continue;
-    const { w, h } = pic.grid;
-    over(
-      out,
-      rasterize(pic, time === 'day' ? DAY : DUSK, DETAIL, false),
-      Math.round(spot.x - w / 2),
-      Math.round(spot.y - h / 2),
-    );
-  }
-  if (built.has('cabinet')) {
-    const shine = tgrid(HOUSE2_W, HOUSE2_H);
-    cabinetShine(shine);
-    over(out, rasterize2({ grid: shine, glows: [] }, palette, DETAIL), 0, 0);
-  }
-  // Light falls on everything together, what is shown included.
-  for (const glow of glows) if (shines(glow, palette)) lightRoom(out, glow);
-  return out;
+    if (!item || !built.has(id.split('.')[0]!)) return [];
+    const at = iconFacts.names.indexOf(`item-${item}`);
+    return at < 0 ? [] : [{ at, x: spot.x, y: spot.y }];
+  });
+  const icons = sheet('icons.webp');
+  return {
+    needs: [
+      ...[...parts, ...trophies].map((p) => print(p, time)),
+      ...(stand?.needs ?? []),
+      ...(shelf.length ? [icons] : []),
+    ],
+    draw(c, k) {
+      /** Gear and finds are printed by day only: in the dark they are drawn apart, and dimmed. */
+      const shown = (draw: (on: Ctx) => void): void => {
+        if (time === 'day') {
+          draw(c);
+          return;
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(HOUSE2_W * k);
+        canvas.height = Math.round(HOUSE2_H * k);
+        const on = canvas.getContext('2d')!;
+        on.imageSmoothingQuality = 'high';
+        draw(on);
+        tint(on, lightColour({ dark: DUSK_DARK, lamp: 0 }));
+        c.drawImage(canvas, 0, 0);
+        canvas.width = 0;
+      };
+      sky(c, k, time);
+      for (const p of parts) {
+        put(c, p, time, k);
+        if (p === 'star_chart') stars(c, k, scene.stars);
+        if (p === 'trophy_wall') for (const t of trophies) put(c, t, time, k);
+        if (p === 'armour_stand' && stand)
+          shown((on) => {
+            on.save();
+            on.translate(STAND_AT.x * k, STAND_AT.y * k);
+            dummy(on, k);
+            stand.draw(on, k, time);
+            on.restore();
+          });
+      }
+      const { cell, cols } = iconFacts;
+      const side = 24 * k;
+      shown((on) => {
+        for (const { at, x, y } of shelf)
+          on.drawImage(
+            icons.now!,
+            (at % cols) * cell,
+            Math.floor(at / cols) * cell,
+            cell,
+            cell,
+            x * k - side / 2,
+            y * k - side / 2,
+            side,
+            side,
+          );
+      });
+    },
+  };
 }
 
-/** One frame of the fire printed, for the box `FIRE2`. */
-export function firePixels(frame: number, time: TimeOfDay): RgbaImage {
-  const f = ((Math.floor(frame) % FIRE2_FRAMES) + FIRE2_FRAMES) % FIRE2_FRAMES;
-  return rasterize2({ grid: fire(f), glows: [] }, paletteFor(time), DETAIL);
+/** One frame of the fire in the hearth, laid where it burns. */
+export function drawFire(c: Ctx, frame: number, time: TimeOfDay, k: number): void {
+  put(c, `fire${((Math.floor(frame) % 4) + 4) % 4}`, time, k);
 }
-
-function stampAt(g: TGrid, s: TGrid, x: number, y: number): void {
-  for (let j = 0; j < s.h; j++)
-    for (let i = 0; i < s.w; i++) {
-      const c = s.d[j * s.w + i]!;
-      const px = Math.round(x) + i;
-      const py = Math.round(y) + j;
-      if (c && px >= 0 && py >= 0 && px < g.w && py < g.h) g.d[py * g.w + px] = c;
-    }
-}
-
-/** An image on an offscreen canvas of its own size. Without pixels (jsdom) it is only sized. */
-export function onCanvas(image: RgbaImage): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  canvas.width = image.width;
-  canvas.height = image.height;
-  if (typeof ImageData === 'undefined') return canvas;
-  canvas
-    .getContext('2d')
-    ?.putImageData(new ImageData(image.data as Uint8ClampedArray<ArrayBuffer>, image.width), 0, 0);
-  return canvas;
-}
+export const firePrints = (time: TimeOfDay): Print<unknown>[] =>
+  [0, 1, 2, 3].map((f) => print(`fire${f}`, time));

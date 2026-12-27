@@ -1,138 +1,33 @@
 import type { DungeonDef, ModifierDef } from '../core/content';
 
-// What a day can do to a dungeon (S16). Each dungeon draws its days from a
-// pool of these (`DungeonDef.modifiers`), every one in turn, shuffled each
-// time round (`dailyModifier`, src/core/progress.ts). The learning cave draws
-// only kind ones: easier, or more found, never harder. Every other is a fair
-// trade, harder in a way of its own and paid for it, and a hero sent through
-// idle plays it plain (`idleModifier`). tests/data/content.test.ts holds both.
-//
-// Wave 18: the grotto is balanced on what is brought to eat (its careful
-// player eats 19 of his 20 cod on a plain day), so a day that costs much more
-// health is a wall, not a trade. Each trade now costs one thing (a longer
-// clear, more damage, or more food) and gives most of it back another way;
-// wave 17's were a quarter to a third harder outright and cleared 0 to 9 of
-// 12. Measured by lane C's careful player at combat 20 on its twelve seeds
-// (tests/scene/modifierRun.test.ts) and on 48: each clears about as often as
-// a plain day, and pays 1.0 to 1.3 times a plain day's hour by hand
-// (tests/data/pacing.test.ts).
+// What a day can do to a dungeon (S16). A dungeon draws its days from a pool
+// of these (`DungeonDef.modifiers`), every one in turn, shuffled each time
+// round (`dailyModifier`, src/core/progress.ts). Every one is kind: easier, or
+// more found, never harder, as a hero away on trips cannot answer a hard day.
 export const DUNGEON_MODIFIERS = {
-  // Kind: for the Tidepool Cave.
   slack_tide: {
     id: 'slack_tide',
     name: 'Slack Tide',
     text: 'Not a ripple. Everything in the pools is half asleep.',
     effects: { foeSpeed: 0.8 },
-    kind: true,
   },
   rich_pickings: {
     id: 'rich_pickings',
     name: 'Rich Pickings',
     text: 'The night tide left more than usual lying about.',
     effects: { loot: 1.5, coins: 1.5 },
-    kind: true,
-  },
-  // Trades: for Brinebeard’s Grotto.
-  // A longer clear: tougher, and slower to swing.
-  thick_skulls: {
-    id: 'thick_skulls',
-    name: 'Thick Skulls',
-    text: 'The crew slept well for once: hard to put down, and slow to get going.',
-    effects: { foeHealth: 1.2, foeSpeed: 0.8, xp: 1.2, loot: 1.15 },
-  },
-  // More damage: harder blows, from a crew too cross to mind itself.
-  angry_crew: {
-    id: 'angry_crew',
-    name: 'An Angry Crew',
-    text: 'Somebody told the crew what you said about their boat. They swing hard and wild.',
-    effects: { foeDamage: 1.1, foeHealth: 0.95, loot: 1.1 },
-  },
-  // More damage: more blows, from a crew not quite steady on its feet.
-  quick_tempers: {
-    id: 'quick_tempers',
-    name: 'Quick Tempers',
-    text: 'A double rum went round at breakfast. Everyone is very fast, very loud and a little wobbly.',
-    effects: { foeSpeed: 1.1, foeHealth: 0.93, xp: 1.15 },
-  },
-  // More damage and a longer clear: less dry ground, for less long.
-  spring_tide: {
-    id: 'spring_tide',
-    name: 'Spring Tide',
-    text: 'The moon is full and the sea is in a hurry.',
-    effects: { tideFaster: 1.25, loot: 1.25 },
-  },
-  // More food: each bite goes less far, but the crew is hungry too. (It
-  // replaces wave 17's No Rations, which no careful player could clear.)
-  short_rations: {
-    id: 'short_rations',
-    name: 'Short Rations',
-    text: 'Gulls got into every larder on the coast. Your food goes less far, and the crew has less fight in it.',
-    effects: { foodHeals: 0.8, foeHealth: 0.9, loot: 1.1 },
-  },
-  // A longer clear: softer blows in the dark, from both sides.
-  unlit_lamps: {
-    id: 'unlit_lamps',
-    name: 'Unlit Lamps',
-    text: 'Someone forgot the lamp oil. Mind your swing; they can hardly see you either.',
-    effects: { darker: true, heroDamage: 0.85, foeSpeed: 0.9, xp: 1.25, loot: 1.1 },
-  },
-  // Trades: for Thistlewood Burrow, each the grotto's trade of the same shape
-  // in the burrow's own words (and the grotto's Short Rations, shared).
-  // Wave 21, lane C's measure on real tier-2 gear over 120 seeds (#100): a
-  // plain day clears 113. Fierce Brambles and Swift Hounds as first written
-  // lost no more to blows than a plain day (their foes' lower health paid for
-  // the harder, quicker blows), so each is now its harm alone; Deep Gloom at
-  // hero damage 0.9 cleared 97, so 0.95. Asked, they clear 105, 105 and 109.
-  // Thick Caps (109) and Short Rations (104) as they were.
-  thick_caps: {
-    id: 'thick_caps',
-    name: 'Thick Caps',
-    text: 'A wet night: every cap in the warren is plump, tough and slow to get moving.',
-    // XP 1.1, not the grotto's 1.2: tougher caps already pay more XP a run (it is paid by
-    // damage dealt), and at 1.2 an hour by hand paid 1.39 times a plain day's XP.
-    effects: { foeHealth: 1.2, foeSpeed: 0.8, xp: 1.1, loot: 1.15 },
-  },
-  fierce_brambles: {
-    id: 'fierce_brambles',
-    name: 'Fierce Brambles',
-    text: 'The thorns grew long overnight. Everything in the burrow bites harder for it.',
-    effects: { foeDamage: 1.08, loot: 1.1 },
-  },
-  swift_hounds: {
-    id: 'swift_hounds',
-    name: 'Swift Hounds',
-    text: 'Something has the whole warren running about, quick on its feet and quicker to bite.',
-    effects: { foeSpeed: 1.08, xp: 1.15 },
-  },
-  deep_gloom: {
-    id: 'deep_gloom',
-    name: 'Deep Gloom',
-    text: 'The moths have had every lamp. Swing carefully; nobody down there can see much either.',
-    // Lane C's measure: the burrow's dark already softens his blows, so its own darker day
-    // asks less of them than the grotto's 0.85 (0.9 in wave 20, 0.95 since wave 21).
-    effects: { darker: true, heroDamage: 0.95, foeSpeed: 0.9, xp: 1.25, loot: 1.1 },
   },
 } satisfies Record<string, ModifierDef>;
 
-// The dungeons, as far as the idle rules know them: where each sits on the
-// harbour chart, what opens it, its loot, and its cast with their numbers.
-// The rooms are the scene's (src/scene), which fights the cast by these rows
-// and reports a clear by these ids. Status for the chart and the menus comes
-// from `dungeonStatus` (src/core/dungeons.ts).
+// The dungeons: where each sits on the harbour chart, what opens it, its loot,
+// its cast with their numbers, and the rooms a trip goes through. The hero
+// goes there and back unattended (src/core/idleRun.ts). Status for the chart
+// and the menus comes from `dungeonStatus` (src/core/dungeons.ts).
 export const DUNGEONS = {
-  // The lesson (Cody's #21): two short rooms and a small boss, for a brand-new
-  // character in no armour and with no food. Its numbers are the cave's own:
+  // The first landing: for a brand-new character with no armour and no food,
+  // who comes home from the first trip there. Its numbers are the cave's own:
   // its dock rats and sand crabs are the creatures of the same ids on the
-  // tables (one bestiary entry each, kills and bounties counted there as
-  // anywhere), but weaker here, as befits a first fight. A landed blow from a
-  // level-1 character with bare hands does 1, so hit points are blows needed.
-  // Wave 16, lane C's measure of the scene: these give its scripted novice a
-  // run of two and a half minutes and a real need to eat (lowest 7 to 15 of 20
-  // hit points), where wave 15's cleared in under two, barely hurt.
-  // tests/data/tidepool.test.ts holds that standing still in the first room
-  // cannot knock that character out, that the whole cave is cleared with
-  // health to spare dodging most heavy blows and eating the fish found on the
-  // way, that it hurts enough to need them, and that it is no farm.
+  // tables (one bestiary entry each), but weaker here.
   tidepool_cave: {
     id: 'tidepool_cave',
     name: 'Tidepool Cave',
@@ -194,59 +89,21 @@ export const DUNGEONS = {
         rare: [{ item: 'pearl', min: 1, max: 1, oneIn: 40 }],
       },
     ],
-    // Run idle once cleared (src/core/idleRun.ts): the scene's rooms as it
-    // meets them (a rat; three rats under the pool, then two crabs by the far
-    // door; the snapper), at a stroll, and the row home and back between runs.
-    // tests/data/pacing.test.ts holds it below play by hand and below the
-    // rats idle at level 1.
+    // The rooms in order (a rat; three rats under the pool, then two crabs by
+    // the far door; the snapper), at a stroll, and the row home and back
+    // between trips. It pays less by the hour than the rats at level 1.
     idle: {
       rooms: [
-        { foes: ['dock_rat'], walkMs: 8000 },
-        { foes: ['dock_rat', 'dock_rat', 'dock_rat'], walkMs: 8000 },
-        { foes: ['sand_crab', 'sand_crab'], walkMs: 4000 },
-        { foes: ['old_snapper'], walkMs: 8000 },
+        { look: 'landing', foes: ['dock_rat'], walkMs: 8000 },
+        { look: 'pools', foes: ['dock_rat', 'dock_rat', 'dock_rat'], walkMs: 8000 },
+        { look: 'pools', foes: ['sand_crab', 'sand_crab'], walkMs: 4000 },
+        { look: 'snapper', foes: ['old_snapper'], walkMs: 8000 },
       ],
       tripMs: 60_000,
-      lootPercent: 50,
     },
-    // Its days are only ever kind to a newcomer.
     modifiers: ['slack_tide', 'rich_pickings'],
-    // Gentle goals for a return visit, each practising something the cave
-    // teaches. (Their ids name what lane B's icons draw: a clock, an unhurt
-    // hero, an empty plate, the boss.)
-    challenges: [
-      {
-        id: 'tidepool_cave.quick',
-        name: 'Brisk',
-        text: 'Clear the cave in two minutes or less.',
-        rule: { kind: 'atMost', stat: 'timeMs', n: 120_000 },
-        reward: { coins: 250, bountyPoints: 2 },
-      },
-      {
-        id: 'tidepool_cave.unhurt',
-        name: 'Mostly in One Piece',
-        text: 'Clear the cave taking no more than 10 damage.',
-        rule: { kind: 'atMost', stat: 'damageTaken', n: 10 },
-        reward: { coins: 250, bountyPoints: 2 },
-      },
-      {
-        id: 'tidepool_cave.no_food',
-        name: 'Packed Lunch, Uneaten',
-        text: 'Clear the cave without eating a thing.',
-        rule: { kind: 'atMost', stat: 'foodEaten', n: 0 },
-        reward: { coins: 100, items: [{ item: 'cooked_shrimp', qty: 5 }] },
-      },
-      {
-        id: 'tidepool_cave.snapper_dodge',
-        name: 'Out of the Snapper’s Way',
-        text: 'Clear the cave having stepped out of three heavy blows.',
-        rule: { kind: 'atLeast', stat: 'stepOuts', n: 3 },
-        reward: { coins: 150 },
-      },
-    ],
   },
-  // The first real dungeon. Nothing gates it but advice: a character at the
-  // end of tier 1 clears it (tests/scene/grottoRun.test.ts).
+  // The first real landing. Nothing gates it but advice: combat 20 and a stack of fish.
   brinebeards_grotto: {
     id: 'brinebeards_grotto',
     name: 'Brinebeard’s Grotto',
@@ -354,93 +211,27 @@ export const DUNGEONS = {
       brings:
         'deep-water fishing, driftwood, salt-iron to mine and smith, richer pockets to pick and somewhere new to fight',
     },
-    // Run idle once cleared (src/core/idleRun.ts): the scene's rooms in order,
-    // in the groups their places put together (src/scene/grotto.ts): the two
-    // crabs; the store's three spread along it, met one by one; the parrot on
-    // its perch before the three deckhands by the far door; the brig's two
-    // waves; and in the cove the two who come ashore (at two thirds of the
-    // captain's health in the scene) met with him, and dealt with first. The
-    // trophies and the anchor are only ever found by hand (docs/design.md).
-    // tests/data/pacing.test.ts holds it below play by hand and below the best
-    // idle fight at level 20.
+    // The rooms in order: the two crabs; the store's three, met one by one;
+    // the parrot on its perch before the three deckhands by the far door; the
+    // brig's two waves; and in the cove the two who come ashore with the
+    // captain, dealt with first. It pays less by the hour than the best fight
+    // at level 20: what it has that nothing else has is what it drops.
     idle: {
       rooms: [
-        { foes: ['giant_crab', 'giant_crab'], walkMs: 15_000 },
-        { foes: ['deckhand'], walkMs: 10_000 },
-        { foes: ['deckhand'], walkMs: 6000 },
-        { foes: ['powder_monkey'], walkMs: 5000 },
-        { foes: ['ships_parrot'], walkMs: 10_000 },
-        { foes: ['deckhand', 'deckhand', 'deckhand'], walkMs: 8000 },
-        { foes: ['deckhand', 'deckhand'], walkMs: 10_000 },
-        { foes: ['deckhand', 'powder_monkey'], walkMs: 3000 },
-        { foes: ['deckhand', 'deckhand', 'brinebeard'], walkMs: 15_000 },
+        { look: 'pools', foes: ['giant_crab', 'giant_crab'], walkMs: 15_000 },
+        { look: 'store', foes: ['deckhand'], walkMs: 10_000 },
+        { look: 'store', foes: ['deckhand'], walkMs: 6000 },
+        { look: 'store', foes: ['powder_monkey'], walkMs: 5000 },
+        { look: 'bridge', foes: ['ships_parrot'], walkMs: 10_000 },
+        { look: 'bridge', foes: ['deckhand', 'deckhand', 'deckhand'], walkMs: 8000 },
+        { look: 'brig', foes: ['deckhand', 'deckhand'], walkMs: 10_000 },
+        { look: 'brig', foes: ['deckhand', 'powder_monkey'], walkMs: 3000 },
+        { look: 'cove', foes: ['deckhand', 'deckhand', 'brinebeard'], walkMs: 15_000 },
       ],
       tripMs: 120_000,
-      lootPercent: 50,
-      activeOnly: ['brinebeards_anchor', 'ships_figurehead'],
     },
-    modifiers: [
-      'thick_skulls',
-      'angry_crew',
-      'quick_tempers',
-      'spring_tide',
-      'short_rations',
-      'unlit_lamps',
-    ],
-    // Real goals, a ladder of them: a careful player at the end of tier 1
-    // clears it in seven to ten minutes, eating everything brought and losing
-    // 260 to 480 hit points to blows (tests/scene/grottoRun.test.ts), so none
-    // but the Spring Tide comes with a first clear. Lane C's careful player
-    // (twelve seeds, 30 cod; damage is to blows, never the sea's wash) meets
-    // Ahead of the Tide once at combat 20 and 9 times at 25; Light on the
-    // Bandages once at 25, 4 times at 30 and 8 at 35; Hard Tack, which its
-    // text says is for a seasoned fighter, 4 times at 40, 9 at 45 and every
-    // time at 50; the Spring Tide on 10 of 12 such days at 20.
-    challenges: [
-      {
-        id: 'brinebeards_grotto.swift',
-        name: 'Ahead of the Tide',
-        text: 'Clear the grotto in seven minutes or less.',
-        rule: { kind: 'atMost', stat: 'timeMs', n: 420_000 },
-        reward: { coins: 6000, bountyPoints: 10 },
-      },
-      {
-        id: 'brinebeards_grotto.no_food',
-        name: 'Hard Tack',
-        text: 'Clear the grotto without eating a thing. One for a seasoned fighter: combat 45 or so.',
-        rule: { kind: 'atMost', stat: 'foodEaten', n: 0 },
-        reward: { coins: 8000, bountyPoints: 10 },
-      },
-      {
-        id: 'brinebeards_grotto.nearly_unhurt',
-        name: 'Light on the Bandages',
-        text: 'Clear the grotto losing no more than 250 hit points to blows.',
-        rule: { kind: 'atMost', stat: 'damageTaken', n: 250 },
-        reward: { coins: 6000, bountyPoints: 10 },
-      },
-      {
-        id: 'brinebeards_grotto.spring_tide',
-        name: 'Spring Tide Sailor',
-        text: 'Clear the grotto on a day of the Spring Tide.',
-        rule: { kind: 'withModifier', id: 'spring_tide' },
-        reward: { coins: 4000, bountyPoints: 5 },
-      },
-    ],
   },
-  // The second real dungeon (plan S23), opened by the grotto's first clear and
-  // the gate to tier 3. Charted since wave 20, when lane C called it ready to
-  // play (it waited a wave as a silhouette, its rows real so lanes B and C
-  // could build against them). The cast's ids are the shared contract with
-  // lanes B and C (docs/tier2-manifest.md).
-  //
-  // Wave 20: the cast's numbers are lane C's, measured by its careful player
-  // against the burrow's own rules (the dark, the guards' blocks, the king's
-  // calls already cost what wave 19's extra health and accuracy were for):
-  // level 40 in salt-iron with 20 cooked swordfish clears most seeds in about
-  // nine minutes, level 30 about a third (tests/scene/burrowRun.test.ts).
-  // Wave 21, measured again on real tier-2 gear over 120 seeds (#100): these
-  // numbers stand (#96's thicker hides were withdrawn): careful at 40 clears
-  // 113 (median 9.0 minutes), never lighting a lantern 24, careful at 30 36.
+  // The second (plan S23), opened by the first clear of the grotto, and the gate to tier 3.
   thistlewood_burrow: {
     id: 'thistlewood_burrow',
     name: 'Thistlewood Burrow',
@@ -464,7 +255,7 @@ export const DUNGEONS = {
       'badger_crown',
     ],
     // Weakest first and the king last, as the bestiary lists them. Each pays tier 2's rate of
-    // XP (`xpPercent`, as tier 2's monsters do): the scene should pay it through `foeXp`.
+    // XP (`xpPercent`, as tier 2's monsters do).
     cast: [
       {
         id: 'spore_puff',
@@ -547,79 +338,36 @@ export const DUNGEONS = {
       },
     ],
     opens: { tier: 3, brings: 'levels 40 to 60 in every skill' },
-    // Run idle once cleared (src/core/idleRun.ts): lane C's five rooms in
-    // order (src/scene/burrow.ts), each met as one group, and in the sett the
-    // king with those he calls (two puffs, a moth, a hound), dealt with first.
-    // Each walk is slow: he lights the lanterns as he goes (half a minute a
-    // room), and the row up the river and back is three minutes; at 12 s and
-    // two minutes an hour idle out-paid an hour by hand in XP (wave 20). The
-    // crown is a trophy, only ever found by hand (docs/design.md).
+    // Five rooms in order, each met as one group, and in the sett the king with
+    // those he calls (two puffs, a moth, a hound), dealt with first. Each walk
+    // is slow, as lanterns are lit on the way (half a minute a room), and the
+    // row up the river and back is three minutes.
     idle: {
       rooms: [
-        { foes: ['spore_puff', 'spore_puff', 'spore_puff'], walkMs: 30_000 },
-        { foes: ['cap_guard', 'cap_guard', 'spore_puff', 'spore_puff'], walkMs: 30_000 },
+        { look: 'hollow', foes: ['spore_puff', 'spore_puff', 'spore_puff'], walkMs: 30_000 },
         {
+          look: 'watch',
+          foes: ['cap_guard', 'cap_guard', 'spore_puff', 'spore_puff'],
+          walkMs: 30_000,
+        },
+        {
+          look: 'gallery',
           foes: ['lantern_moth', 'lantern_moth', 'spore_puff', 'spore_puff', 'cap_guard'],
           walkMs: 30_000,
         },
         {
+          look: 'run',
           foes: ['bramble_hound', 'bramble_hound', 'lantern_moth', 'spore_puff'],
           walkMs: 30_000,
         },
         {
+          look: 'sett',
           foes: ['spore_puff', 'spore_puff', 'lantern_moth', 'bramble_hound', 'badger_king'],
           walkMs: 30_000,
         },
       ],
       tripMs: 180_000,
-      lootPercent: 50,
-      activeOnly: ['badger_crown'],
     },
-    modifiers: ['thick_caps', 'fierce_brambles', 'swift_hounds', 'short_rations', 'deep_gloom'],
-    // Real goals, a ladder of them as the grotto's: none but its own dark day
-    // comes with a first clear. Lane C's careful player (tests/scene/
-    // burrowBot.ts, 20 swordfish, salt-iron and the cloak; measured by lane A
-    // on the tables in wave 21, twelve seeds, 48 at level 40) meets Quick
-    // Through the Warren on 2 of 48 at combat 40, 4 of 12 at 50 and 11 at 60
-    // (in the full kit, cloak and amulet: 2 at 40, 6 at 45, 11 at 55); Barely
-    // Brambled on 3 of 48 at 40, 3 of 12 at 50, 8 at 60; Nothing from the
-    // Larder, with no fish at all, once at 60, 3 times at 65 and 70, 6 at 75
-    // (tier 3's gear will bring it nearer); The King in the Dark on 39 of 48
-    // such days at 40 (lane C: 109 of 120). Their ids name what lane B's icons
-    // draw (a clock, an unhurt hero, an empty plate, the king).
-    // Wave 21: the fourth was 'badger_dodge' (eight heavy blows stepped out
-    // of), which every careful clear meets many times over (47 to 121): never
-    // in a save, as the burrow paid nothing while it waited, so replaced.
-    challenges: [
-      {
-        id: 'thistlewood_burrow.swift',
-        name: 'Quick Through the Warren',
-        text: 'Clear the burrow in seven minutes or less.',
-        rule: { kind: 'atMost', stat: 'timeMs', n: 420_000 },
-        reward: { coins: 12_000, bountyPoints: 10 },
-      },
-      {
-        id: 'thistlewood_burrow.nearly_unhurt',
-        name: 'Barely Brambled',
-        text: 'Clear the burrow losing no more than 450 hit points to blows.',
-        rule: { kind: 'atMost', stat: 'damageTaken', n: 450 },
-        reward: { coins: 12_000, bountyPoints: 10 },
-      },
-      {
-        id: 'thistlewood_burrow.no_food',
-        name: 'Nothing from the Larder',
-        text: 'Clear the burrow without eating a thing. One for a seasoned fighter: combat 75 or so.',
-        rule: { kind: 'atMost', stat: 'foodEaten', n: 0 },
-        reward: { coins: 15_000, bountyPoints: 10 },
-      },
-      {
-        id: 'thistlewood_burrow.king_in_the_dark',
-        name: 'The King in the Dark',
-        text: 'Clear the burrow on a day of Deep Gloom.',
-        rule: { kind: 'withModifier', id: 'deep_gloom' },
-        reward: { coins: 8000, bountyPoints: 5 },
-      },
-    ],
   },
   // Landings to come: silhouettes on the chart with what will open them, by
   // the ids lane B's chart has landings for (`harbourChart2`). Their ids are

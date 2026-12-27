@@ -19,18 +19,18 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   layer(
     ['src/core/**'],
-    ['data', 'persistence', 'ui', 'scene', 'art'],
+    ['data', 'persistence', 'ui', 'scene', 'art', 'ink'],
     'core is pure game rules and imports nothing outside itself.',
   ),
   layer(
     ['src/data/**', 'src/persistence/**'],
-    ['ui', 'scene', 'art'],
-    'Only ui and scene may import art, and nothing below them imports ui or scene.',
+    ['ui', 'scene', 'art', 'ink'],
+    'Only ui and scene may import art or ink, and nothing below them imports ui or scene.',
   ),
   layer(
-    ['src/art/**'],
+    ['src/art/**', 'src/ink/**'],
     ['core', 'data', 'persistence', 'ui', 'scene'],
-    'art knows nothing about the game.',
+    'art and ink know nothing about the game.',
   ),
   {
     // A leading underscore marks a parameter kept for the signature's sake.

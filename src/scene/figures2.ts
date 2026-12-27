@@ -15,38 +15,30 @@
  * are relied on, never what the frames look like, so lane B can redraw them.
  */
 import type { Look } from '../art/character';
-import {
-  FIGURE2_ANCHOR_X as ANCHOR_X,
-  FIGURE2_H as H,
-  FIGURE2_SOLE_Y as SOLE_Y,
-  FIGURE2_W as W,
-  IDLE2_FRAME_MS,
-  IDLE2_FRAMES,
-  STRIKE2_FRAMES,
-  WALK2_FRAMES,
-  WALK2_STRIDE,
-  characterIdlePicture2,
-  characterStrikePicture2,
-  characterWalkPicture2,
-  facingLeft2,
-  townsfolkIdlePicture2,
-  townsfolkWalkPicture2,
-  type Facing2,
-} from '../art/character2';
-import type { Picture2 } from '../art/town2/cells';
+import { STRIKE2_FRAMES, WALK2_FRAMES, WALK2_STRIDE, type Facing2 } from '../art/figures';
 import { DETAIL } from '../art/town2/raster';
 import type { Glow } from '../art/raster';
+import { FOLK_INK, folkArt } from '../ink/folk';
+import { DUSK_DARK, heroArt, isBow, lightColour, warmHero, type PoseSet } from '../ink/hero';
+import { ready, tint, whenIn, type InkArt } from '../ink/ink';
 import type { TimeOfDay } from './daylight';
 import type { Facing, Play, Way } from './play';
-import { cellPixels, palette2 } from './town2Paint';
 
-/** A C-scale figure's canvas, in art pixels: room for a person 64 tall and what they hold. */
-export const FIGURE2_W = W;
-export const FIGURE2_H = H;
+/** A C-scale figure's canvas, in art pixels: room for a person 64 tall, a full swing and what they hold. */
+export const FIGURE2_W = 152;
+export const FIGURE2_H = 136;
 /** The column the figure stands on, facing right; facing left it is the mirror of it (`FIGURE2_W - 1 - x`). */
-export const FIGURE2_ANCHOR_X = ANCHOR_X;
+export const FIGURE2_ANCHOR_X = 64;
 /** The row of the soles of the feet: the figure's base line, its lowest row drawn. */
-export const FIGURE2_SOLE_Y = SOLE_Y;
+export const FIGURE2_SOLE_Y = 105;
+const W = FIGURE2_W;
+const H = FIGURE2_H;
+const ANCHOR_X = FIGURE2_ANCHOR_X;
+const SOLE_Y = FIGURE2_SOLE_Y;
+
+/** The frames of a breath as printed, and how long each shows. */
+export const IDLE2_FRAMES = 4;
+export const IDLE2_FRAME_MS = 420;
 
 /** The townsfolk, by lane B's ids: the three with work to offer, and the villagers. */
 export const TOWNSFOLK2 = [
@@ -60,13 +52,6 @@ export const TOWNSFOLK2 = [
   'ferryman',
 ] as const;
 export type Townsfolk2 = (typeof TOWNSFOLK2)[number];
-
-/** A print with no canvas: one RGBA value a dot, row by row, `DETAIL` dots an art pixel. `w` and `h` are in dots. */
-export interface Raw {
-  readonly w: number;
-  readonly h: number;
-  readonly data: Uint8ClampedArray;
-}
 
 /**
  * How a figure stands this frame: walking (a frame of lane B's stride, in
@@ -90,7 +75,7 @@ export const POSES2: readonly Pose2[] = [
   ...(['right', 'left', 'down', 'up'] as const).flatMap((facing) =>
     Array.from({ length: WALK2_FRAMES }, (_, frame) => ({ walking: true, facing, frame })),
   ),
-  ...(['right', 'left'] as const).flatMap((facing) =>
+  ...(['right', 'left', 'down', 'up'] as const).flatMap((facing) =>
     Array.from({ length: IDLE2_FRAMES }, (_, frame) => ({ walking: false, facing, frame })),
   ),
 ];
@@ -152,7 +137,12 @@ export function heroPose(play: Play, now: number): Pose2 {
       facing: walkFacing(play.way ?? 'across', play.facing),
       frame: strideFrame(play.walked - (play.strideFrom ?? 0), WALK2_STRIDE),
     };
-  return { walking: false, facing: play.facing, frame: breathFrame(now) };
+  // Standing, he faces the way he last went; at the very start, toward us.
+  return {
+    walking: false,
+    facing: play.way ? walkFacing(play.way, play.facing) : 'down',
+    frame: breathFrame(now),
+  };
 }
 
 /** A figure as the C-scale town shows it. */
@@ -181,89 +171,82 @@ export interface Figure2 {
     glows: readonly Glow[],
     into?: HTMLCanvasElement,
   ): HTMLCanvasElement | null;
-  /** The same as plain pixels, with no canvas: for a worker, or a test. */
-  pixels(pose: Pose2, time: TimeOfDay, glows: readonly Glow[]): Raw;
+  /** Fetches the prints it is made of ahead of need. */
+  warm(): Promise<void>;
 }
 
-/** Where a figure's pictures come from, pose by pose: lane B's walk and breath (and blow), for one person. */
-interface Poser {
-  walk(facing: Facing2, frame: number): Picture2 | null;
-  idle(frame: number): Picture2 | null;
-  strike?(facing: Facing2, frame: number): Picture2 | null;
-}
+/** Which way a figure faces as printed. */
+const wayOf = (f: Facing2): 0 | 2 | 4 => (f === 'down' ? 0 : f === 'up' ? 4 : 2);
+/** The column the soles' middle is on: mirrored, one dot over, as `anchorOf` has it. */
+const footOf = (pose: Pose2): number => anchorOf(pose) + (pose.facing === 'left' ? 1 : 0);
 
 /** The player's character in their look and gear, as the C-scale town shows them. */
 export function heroFigure2(look: Look, worn: readonly string[]): Figure2 {
-  return figureOf({
-    walk: (facing, frame) => characterWalkPicture2(look, worn, facing, frame),
-    idle: (frame) => characterIdlePicture2(look, worn, frame),
-    strike: (facing, frame) => characterStrikePicture2(look, worn, facing, frame),
-  })!;
+  const bow = worn.some(isBow);
+  return figureOf(
+    (pose) => {
+      const set: PoseSet = pose.striking
+        ? bow
+          ? 'shoot'
+          : 'strike'
+        : pose.walking
+          ? 'walk'
+          : 'idle';
+      return heroArt(look, worn, set, wayOf(pose.facing), pose.frame, {
+        ax: footOf(pose),
+        ay: SOLE_Y,
+        left: pose.facing === 'left',
+      });
+    },
+    () => warmHero(look, worn),
+  );
 }
 
-/** One of the townsfolk by today's id, or null for an id lane B has no figure for. */
+/** One of the townsfolk by today's id, or null for an id nobody has drawn. */
 export function townsfolkFigure2(id: string): Figure2 | null {
-  return figureOf({
-    walk: (facing, frame) => townsfolkWalkPicture2(id, facing, frame),
-    idle: (frame) => townsfolkIdlePicture2(id, frame),
-  });
+  if (!FOLK_INK.includes(id)) return null;
+  const art = (pose: Pose2): InkArt =>
+    folkArt(id, pose.walking ? 1 : 0, wayOf(pose.facing), pose.frame, {
+      ax: footOf(pose),
+      ay: SOLE_Y,
+      left: pose.facing === 'left',
+    });
+  return figureOf(art, () => new Promise((done) => whenIn(art(STANDING2).needs, done)));
 }
 
-function figureOf(poser: Poser): Figure2 | null {
-  const right = poser.idle(0);
-  if (!right) return null;
-  const pictures = new Map<string, Picture2>();
-  /** A pose's picture: lane B's, the standing left mirrored here (lane B's walking left is mirrored already). */
-  const pictureOf = (pose: Pose2): Picture2 => {
-    const key = poseKey(pose);
-    let pic = pictures.get(key);
-    if (!pic) {
-      if (pose.striking) pic = poser.strike?.(pose.facing, pose.frame) ?? right;
-      else if (pose.walking) pic = poser.walk(pose.facing, pose.frame) ?? right;
-      else {
-        const still = poser.idle(pose.frame) ?? right;
-        pic = pose.facing === 'left' ? facingLeft2(still) : still;
-      }
-      pictures.set(key, pic);
-    }
-    return pic;
-  };
-  const g = right.grid;
-  const drawn = { top: g.h, bottom: -1, left: g.w, right: -1 };
-  for (let y = 0; y < g.h; y++)
-    for (let x = 0; x < g.w; x++) {
-      if (!g.d[y * g.w + x]) continue;
-      drawn.top = Math.min(drawn.top, y);
-      drawn.bottom = Math.max(drawn.bottom, y);
-      drawn.left = Math.min(drawn.left, x);
-      drawn.right = Math.max(drawn.right, x);
-    }
-  const pixels = (pose: Pose2, time: TimeOfDay, glows: readonly Glow[]): Raw => {
-    const pic = pictureOf(pose);
-    return {
-      w: pic.grid.w * DETAIL,
-      h: pic.grid.h * DETAIL,
-      data: cellPixels({ ...pic, glows: [...pic.glows, ...glows] }, palette2(time)),
-    };
-  };
+/** How brightly the lights given fall on someone whose soles' middle is at (x, y), 0 to 1. */
+export function lampOn(glows: readonly Glow[], x: number, y: number): number {
+  let sum = 0;
+  for (const g of glows) {
+    const d = Math.hypot(g.x - x, (g.y - (y - 24)) * 1.15) / (g.radius * 1.7);
+    if (d < 1) sum += (1 - d) * Math.min(1, g.strength * 2.6);
+  }
+  return Math.min(1, sum);
+}
+
+function figureOf(art: (pose: Pose2) => InkArt, warm: () => Promise<void>): Figure2 {
   return {
-    w: g.w,
-    h: g.h,
-    drawn,
-    pixels,
+    w: W,
+    h: H,
+    drawn: { top: SOLE_Y - 64, bottom: SOLE_Y, left: ANCHOR_X - 14, right: ANCHOR_X + 15 },
+    warm,
     paint(pose, time, glows, into) {
       if (typeof ImageData === 'undefined' || typeof document === 'undefined') return null;
-      const raw = pixels(pose, time, glows);
+      const print = art(pose);
+      if (!ready(print.needs)) {
+        whenIn(print.needs, () => undefined);
+        return null;
+      }
       const canvas = into ?? document.createElement('canvas');
-      if (canvas.width !== raw.w) canvas.width = raw.w;
-      if (canvas.height !== raw.h) canvas.height = raw.h;
+      if (canvas.width !== W * DETAIL) canvas.width = W * DETAIL;
+      if (canvas.height !== H * DETAIL) canvas.height = H * DETAIL;
       const ctx = canvas.getContext('2d');
       if (!ctx) return null;
-      ctx.putImageData(
-        new ImageData(raw.data as Uint8ClampedArray<ArrayBuffer>, raw.w, raw.h),
-        0,
-        0,
-      );
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      print.draw(ctx, DETAIL, time);
+      if (time === 'dusk')
+        tint(ctx, lightColour({ dark: DUSK_DARK, lamp: lampOn(glows, footOf(pose), SOLE_Y) }));
       return canvas;
     },
   };

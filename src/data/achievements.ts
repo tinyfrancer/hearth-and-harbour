@@ -153,17 +153,13 @@ const ROWS: Record<string, Row> = {
     text: 'Clear the Tidepool Cave.',
     rule: { kind: 'cleared', dungeon: 'tidepool_cave' },
   },
-  // Out of reach bare-handed (two and a half minutes at best on wave 16's
-  // numbers); with the first clear's bronze sword, lane C's scripted player
-  // takes 59 to 83 s with no lessons, so it asks for clean play on a return
-  // visit (tests/scene/caveRun.test.ts holds the median under it).
+  // From when dungeons were played by hand (`past`): kept by whoever earned them.
   cave_quick: {
     name: 'Quick Study',
     text: 'Clear the Tidepool Cave in under a minute and a half.',
-    rule: { kind: 'cleared', dungeon: 'tidepool_cave', withinMs: 90_000 },
+    rule: { kind: 'past' },
   },
-  // S16: going back. Clears by hand, the "no damage" clear (now that a run
-  // reports what it took), every challenge, every kind of day, and runs idle.
+  // Going back.
   cave_10: {
     name: 'Regular',
     text: 'Clear the Tidepool Cave ten times.',
@@ -177,12 +173,12 @@ const ROWS: Record<string, Row> = {
   cave_untouched: {
     name: 'Not a Scratch',
     text: 'Clear the Tidepool Cave without taking a single point of damage.',
-    rule: { kind: 'cleared', dungeon: 'tidepool_cave', damageAtMost: 0 },
+    rule: { kind: 'past' },
   },
   cave_challenges: {
     name: 'Top of the Class',
     text: 'Meet every one of the Tidepool Cave’s challenges.',
-    rule: { kind: 'challenges', dungeon: 'tidepool_cave' },
+    rule: { kind: 'past' },
   },
   cave_weathers: {
     name: 'Fair Weather Sailor',
@@ -207,15 +203,13 @@ const ROWS: Record<string, Row> = {
   grotto_challenges: {
     name: 'Shipshape',
     text: 'Meet every one of Brinebeard’s Grotto’s challenges.',
-    rule: { kind: 'challenges', dungeon: 'brinebeards_grotto' },
+    rule: { kind: 'past' },
   },
   grotto_weathers: {
     name: 'All Weathers',
     text: 'Clear Brinebeard’s Grotto on each of its six kinds of day.',
-    rule: { kind: 'underModifiers', dungeon: 'brinebeards_grotto' },
+    rule: { kind: 'past' },
   },
-  // Wave 20: Thistlewood Burrow, as the grotto's: the first clear, going back,
-  // every challenge, and every kind of day.
   burrow_cleared: {
     name: 'Lights Out',
     text: 'Clear Thistlewood Burrow.',
@@ -229,21 +223,21 @@ const ROWS: Record<string, Row> = {
   burrow_challenges: {
     name: 'By Royal Appointment',
     text: 'Meet every one of Thistlewood Burrow’s challenges.',
-    rule: { kind: 'challenges', dungeon: 'thistlewood_burrow' },
+    rule: { kind: 'past' },
   },
   burrow_weathers: {
     name: 'Rain or Spores',
     text: 'Clear Thistlewood Burrow on each of its five kinds of day.',
-    rule: { kind: 'underModifiers', dungeon: 'thistlewood_burrow' },
+    rule: { kind: 'past' },
   },
   idle_1: {
     name: 'Sent Ahead',
-    text: 'Finish a dungeon run idle.',
+    text: 'Come home from a trip to a dungeon.',
     rule: { kind: 'idleRuns', count: 1 },
   },
   idle_100: {
     name: 'Knows the Way Blindfold',
-    text: 'Finish a hundred dungeon runs idle.',
+    text: 'Come home from a hundred trips to dungeons.',
     rule: { kind: 'idleRuns', count: 100 },
   },
   // Tier 2 (S22), in the same style: firsts by doing, sets worn, levels, a hunt, a rare find.

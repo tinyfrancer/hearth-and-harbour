@@ -1,4 +1,4 @@
-import { LOOK_CHOICES2 } from '../art/character2';
+import { LOOK_CHOICES2 } from '../art/figures';
 import type { Look } from '../core/state';
 import { h } from './dom';
 

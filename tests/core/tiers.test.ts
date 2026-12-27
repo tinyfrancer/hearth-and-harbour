@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { advance, startAction } from '../../src/core/actions';
 import { bountyChoices, buyFromShop, readBoard } from '../../src/core/bounty';
 import { foeXp, startFight } from '../../src/core/combat';
-import { settleRun } from '../../src/core/run';
 import { newGame, skillLevel, type GameState } from '../../src/core/state';
 import { buyFromStore } from '../../src/core/store';
 import {
@@ -24,8 +23,10 @@ const at = (skills: Record<string, number>, extra: Partial<GameState> = {}): Gam
   skills: Object.fromEntries(Object.entries(skills).map(([id, level]) => [id, xpForLevel(level)])),
   ...extra,
 });
-const cleared = (state: GameState): GameState =>
-  settleRun(state, { cleared: 'brinebeards_grotto', timeMs: 500_000 }, CONTENT);
+const cleared = (state: GameState, dungeon = 'brinebeards_grotto'): GameState => ({
+  ...state,
+  dungeons: { ...state.dungeons, [dungeon]: { clears: 1 } },
+});
 const GROTTO = 'Clear Brinebeard’s Grotto.';
 
 describe('tiers', () => {
@@ -60,15 +61,9 @@ describe('tiers', () => {
       false,
       'Clear Thistlewood Burrow.',
     ]);
-    const through = settleRun(past, { cleared: 'thistlewood_burrow', timeMs: 500_000 }, open);
+    const through = cleared(past, 'thistlewood_burrow');
     expect([tierUnlocked(through, 3, open), tierLock(through, 3, open)]).toEqual([true, null]);
     expect(tierUnlocked(through, 4, open)).toBe(false);
-    // While it waits to open, nothing counts: tier 3 is not open yet, and says so.
-    const early = settleRun(past, { cleared: 'thistlewood_burrow', timeMs: 500_000 }, CONTENT);
-    expect([tierUnlocked(early, 3, CONTENT), tierLock(early, 3, CONTENT)]).toEqual([
-      burrow.comingSoon !== true,
-      burrow.comingSoon ? 'Not open yet.' : null,
-    ]);
   });
 
   it('closes a tier 2 action to a level-30 character until the grotto is cleared, then opens it at once', () => {

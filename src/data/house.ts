@@ -67,7 +67,7 @@ export const HOUSE = {
   trophy_wall: {
     id: 'trophy_wall',
     name: 'Trophy wall',
-    description: 'A row of plaques. Clear a dungeon by hand and something from it goes up here.',
+    description: 'A row of plaques. Clear a dungeon and something from it goes up here.',
     room: 'hall',
     coins: 6_000,
     uses: [

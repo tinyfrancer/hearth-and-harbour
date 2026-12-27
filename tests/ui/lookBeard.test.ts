@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 // choices the art offers, so they appear with no change to the menus. These
 // stand in for a table with a beard row and a part the menus have never heard
 // of; tests/ui/look.test.ts is the same without either.
-vi.mock('../../src/art/character2', () => ({
+vi.mock('../../src/art/figures', () => ({
   LOOK_CHOICES2: {
     skin: [
       { id: 's1', name: 'Pale' },

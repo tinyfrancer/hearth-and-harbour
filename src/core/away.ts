@@ -1,6 +1,7 @@
 import { advance, missingInput } from './actions';
 import { busy } from './combat';
 import type { Content } from './content';
+import { newlyOpened } from './dungeons';
 import { fightEnded } from './fight';
 import { idleRunEnded } from './idleRun';
 import { masteryLevel, skillLevel, stat, type GameState } from './state';
@@ -14,7 +15,7 @@ export interface AwayReport {
   awayMs: number;
   /** How much of that was paid for: `awayMs`, or the cap. */
   countedMs: number;
-  /** The action that was running when the game was left, or null if it was a fight or idle runs. */
+  /** The action that was running when the game was left, or null if it was a fight or trips. */
   actionId: string | null;
   /** What came of the fight that was running when the game was left, or null if it was an action. */
   fight: null | {
@@ -28,12 +29,16 @@ export interface AwayReport {
     arrows: number;
   };
   /**
-   * What came of the dungeon being run idle when the game was left, or null:
-   * runs finished, foes felled, food eaten (and what it was) and arrows shot.
+   * What came of the trips under way when the game was left, or null: trips
+   * home, foes felled, food eaten (and what it was) and arrows shot; whether
+   * one was the first ever home from there, and the landings that opened.
    */
   dungeon: null | {
     /** A DungeonDef id. */
     dungeon: string;
+    first: boolean;
+    /** DungeonDef ids, in chart order. */
+    opened: string[];
     runs: number;
     kills: number;
     eaten: number;
@@ -73,7 +78,7 @@ export interface AwayReport {
    * (MonsterDef ids, each once, in table order). Null when it handed in none.
    */
   claimed: null | { bounties: number; points: number; monsters: string[] };
-  /** Why the action, fight or idle runs are no longer running, or null if they still are. */
+  /** Why the action, fight or trips are no longer running, or null if they still are. */
   stopped:
     | null
     | { reason: 'ran_out'; item: string }
@@ -160,6 +165,8 @@ export function catchUp(
       Object.values(at.bestiary).reduce((sum, record) => sum + record.kills, 0);
     dungeon = {
       dungeon: id,
+      first: !state.dungeons[id]?.clears && Boolean(after.dungeons[id]?.clears),
+      opened: newlyOpened(state, after, content).map((next) => next.id),
       runs: (after.dungeons[id]?.idleRuns ?? 0) - (state.dungeons[id]?.idleRuns ?? 0),
       kills: killed(after) - killed(state),
       eaten: state.food ? state.food.qty - left(after.food, state.food.item) : 0,
@@ -200,7 +207,7 @@ export function catchUp(
     theft = { mark: mark.id, attempts: picked + caught, picked, caught };
   }
 
-  // Only fighting changes a bounty while time passes (a fight or idle runs): by
+  // Only fighting changes a bounty while time passes (a fight or trips): by
   // counting kills, and with auto bounty by handing one in and taking the next.
   const handed = stat(after, 'bounties') - stat(state, 'bounties');
   const claimed: AwayReport['claimed'] =
@@ -208,7 +215,7 @@ export function catchUp(
       ? {
           bounties: handed,
           points: after.bountyPoints - state.bountyPoints,
-          // Idle runs fell more than the bounty's monster, so which were handed in cannot be read.
+          // Trips fell more than the bounty's monster, so which were handed in cannot be read.
           monsters: state.idleRun ? [] : claimedOn(state, after, content),
         }
       : null;

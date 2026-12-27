@@ -1,4 +1,3 @@
-import { FIGURE2_W } from '../art/character2';
 import { itemIcon } from '../art/icons';
 import { type Content, type Slot } from '../core/content';
 import { equipmentTotals, unmetRequirement, wearablesFor, wornItemIds } from '../core/equipment';
@@ -10,7 +9,7 @@ import { formatNumber } from './format';
 import { keyedList } from './keyed';
 import { SLOT_NAMES, gearText, statName } from './gear';
 import { recordsEntry } from './logScreen';
-import { deviceScale, dollIcon, dollSlotSize, heroFigure } from './figure';
+import { deviceScale, dollIcon, dollSlotSize, heroFigure, MENU_FIGURE_W } from './figure';
 import { fullLook, lookPicker, type DrawnLook } from './look';
 import type { View } from './view';
 
@@ -47,7 +46,7 @@ export function sheetScale(
   dpr = screenRatio(),
 ): number {
   const fits = (css: number): boolean =>
-    (FIGURE2_W * deviceScale(css, dpr)) / dpr <=
+    (MENU_FIGURE_W * deviceScale(css, dpr)) / dpr <=
     Math.min(width, 480) - DOLL_GUTTERS - DOLL_GAPS - 2 * dollSlotSize(dpr, css) + 1e-9;
   return fits(3) ? 3 : 2;
 }

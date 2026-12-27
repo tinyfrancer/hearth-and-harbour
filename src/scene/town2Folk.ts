@@ -5,7 +5,7 @@
  * when he gets there. Pure: the clocks are values the Town tab keeps, moved
  * on by the scene's time, and held still while someone is being talked to.
  */
-import { TOWNSFOLK2_STRIDE } from '../art/character2';
+import { TOWNSFOLK2_STRIDE } from '../art/figures';
 import { TOWN2_TILE } from '../art/town2/town';
 import { breathFrame, strideFrame, walkFacing, type Pose2 } from './figures2';
 import { cheapest } from './path';

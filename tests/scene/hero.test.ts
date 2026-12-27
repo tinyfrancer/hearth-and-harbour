@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { newGame, type GameState } from '../../src/core/state';
 import { dressKey, dressOf } from '../../src/scene/hero';
 import { Hero2 } from '../../src/scene/town2Art';
-import { LOOK_CHOICES2 } from '../../src/art/character2';
+import { LOOK_CHOICES2 } from '../../src/art/figures';
 
 // The hero, as the town and the dungeons both draw him: the C-scale figure (`Hero2`).
 

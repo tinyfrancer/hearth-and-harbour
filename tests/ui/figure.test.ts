@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { FIGURE2_H, FIGURE2_W, IDLE2_FRAME_MS, LOOK_CHOICES2 } from '../../src/art/character2';
-import { itemIconPicture } from '../../src/art/icons';
+import { LOOK_CHOICES2 } from '../../src/art/figures';
 import { newGame } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
 import { CONTENT } from '../../src/data';
@@ -8,16 +7,21 @@ import { LocalStorageSaveService } from '../../src/persistence/LocalStorageSaveS
 import { mountApp, scrollToChoose, scrollToShow, type App } from '../../src/ui/app';
 import { sheetScale } from '../../src/ui/characterScreen';
 import { creatorScale } from '../../src/ui/createScreen';
-import { ICON_ART, breathAt, deviceScale, dollSlotSize } from '../../src/ui/figure';
+import {
+  ICON_ART,
+  MENU_FIGURE_H,
+  MENU_FIGURE_W,
+  breathAt,
+  deviceScale,
+  dollSlotSize,
+} from '../../src/ui/figure';
 
-// The character drawn large in the menus: lane B's C-scale figure, breathing,
-// at a whole number of device pixels to an art pixel, in the creator and on
-// the sheet, driven the way a thumb would. jsdom draws no pixels and lays
-// nothing out, so what the figure shows is read from what the canvas says of
-// itself, its size from the canvas, and where things sit on a phone from the
-// order they are built in and from rectangles given to it. That the pixels
-// are crisp, and how it all looks at 360 and 390 wide, is checked by
-// screenshot (docs/status/lane-a.md, waves 11 and 12).
+// The character drawn large in the menus: printed once, breathing by the
+// page's own styles, in the creator and on the sheet, driven the way a thumb
+// would. jsdom draws no pixels and lays nothing out, so what the figure shows
+// is read from what the canvas says of itself, its size from the canvas, and
+// where things sit on a phone from the order they are built in and from
+// rectangles given to it.
 
 let root: HTMLElement;
 let clock: number;
@@ -39,10 +43,10 @@ const mount = (): App =>
 
 /** The figure at `scale` CSS pixels to an art pixel (jsdom's device pixel ratio is 1). */
 const expectScale = (canvas: HTMLCanvasElement, scale: number): void => {
-  expect(canvas.style.width).toBe(`${FIGURE2_W * scale}px`);
-  expect(canvas.style.height).toBe(`${FIGURE2_H * scale}px`);
-  expect([canvas.width, canvas.height]).toEqual([FIGURE2_W * scale, FIGURE2_H * scale]);
-  expect(canvas.classList).toContain('pixel-art');
+  const [w, h] = [MENU_FIGURE_W * scale, MENU_FIGURE_H * scale];
+  expect([canvas.style.width, canvas.style.height]).toEqual([`${w}px`, `${h}px`]);
+  expect([canvas.width, canvas.height]).toEqual([w, h]);
+  expect(canvas.classList).toContain('hero-figure');
   expect(canvas.getAttribute('aria-label')).toBe('Your character');
 };
 
@@ -50,8 +54,7 @@ beforeEach(() => {
   localStorage.clear();
   root = document.createElement('div');
   document.body.replaceChildren(root);
-  // On a breath's first frame, so the next tick shows the first breath.
-  clock = IDLE2_FRAME_MS * 10;
+  clock = 1000;
 });
 
 afterEach(() => {
@@ -59,64 +62,47 @@ afterEach(() => {
 });
 
 describe('the figure’s scale', () => {
-  it('is a whole number of device pixels to an art pixel on every phone checked', () => {
-    // 3 CSS pixels: 9 device pixels at 3x, 6 at 2x, 8 at 2.625x (3.05 CSS pixels).
-    expect(deviceScale(3, 3)).toBe(9);
-    expect(deviceScale(3, 2)).toBe(6);
-    expect(deviceScale(3, 2.625)).toBe(8);
-    expect(deviceScale(4, 2.625)).toBe(11);
-  });
-
-  it('draws the canvas at that many device pixels and sizes it to land on them', () => {
+  it('draws the canvas in device pixels and sizes it to land on them', () => {
     vi.stubGlobal('devicePixelRatio', 2.625);
     try {
       mount();
       const canvas = figure();
-      expect([canvas.width, canvas.height]).toEqual([FIGURE2_W * 8, FIGURE2_H * 8]);
-      expect(canvas.style.width).toBe(`${(FIGURE2_W * 8) / 2.625}px`);
+      expect(canvas.width).toBe(Math.round(MENU_FIGURE_W * deviceScale(3, 2.625)));
+      expect(canvas.style.width).toBe(`${canvas.width / 2.625}px`);
     } finally {
       vi.unstubAllGlobals();
     }
   });
 
-  it('fills the creator: four to one on a tall phone, three on a 360 x 740 one', () => {
-    expect(creatorScale(844, 390)).toBe(4);
-    expect(creatorScale(915, 412)).toBe(4);
-    expect(creatorScale(932, 430)).toBe(4);
-    expect(creatorScale(740, 360)).toBe(3);
+  it('fills the creator, never so tall that the name and Begin are pushed off', () => {
+    for (const [height, width] of [
+      [844, 390],
+      [740, 360],
+      [580, 382],
+      [867, 669],
+    ] as const) {
+      const scale = creatorScale(height, width);
+      expect([3, 4], `${width}x${height}`).toContain(scale);
+      expect(scale * MENU_FIGURE_H, `${width}x${height}`).toBeLessThan(height / 2);
+    }
     expect(creatorScale(568, 320)).toBe(2);
   });
 
-  it('fills the sheet between the doll’s squares: three to one from 356 wide, two below', () => {
-    expect(sheetScale(390)).toBe(3);
-    expect(sheetScale(360)).toBe(3);
-    expect(sheetScale(356)).toBe(3);
-    expect(sheetScale(355)).toBe(2);
-    expect(sheetScale(320)).toBe(2);
-    // No bigger on a wide screen: the app is never wider than 480.
-    expect(sheetScale(1024)).toBe(3);
-    // On the phones checked, beside squares at the same grain.
-    expect(sheetScale(360, 2)).toBe(3);
-    expect(sheetScale(360, 3)).toBe(3);
-    expect(sheetScale(412, 2.625)).toBe(3);
-    // At 2.625x three is 3.05 CSS pixels and the squares 77.1: 361 wide is the least.
-    expect(sheetScale(361, 2.625)).toBe(3);
-    expect(sheetScale(360, 2.625)).toBe(2);
+  it('fits the sheet between the doll’s squares: three to one, two on a narrow phone', () => {
+    expect([390, 412, 1024].map((width) => sheetScale(width, 3))).toEqual([3, 3, 3]);
+    expect(sheetScale(320, 2)).toBe(2);
   });
 
-  it('breathes in and out every IDLE2_FRAME_MS', () => {
-    expect(breathAt(0)).toBe(0);
-    expect(breathAt(IDLE2_FRAME_MS - 1)).toBe(0);
-    expect(breathAt(IDLE2_FRAME_MS)).toBe(1);
-    expect(breathAt(IDLE2_FRAME_MS * 2)).toBe(0);
+  it('breathes a loop of four, for the work beside him to rest on', () => {
+    const beats = Array.from({ length: 40 }, (_, i) => breathAt(i * 105));
+    expect(new Set(beats)).toEqual(new Set([0, 1, 2, 3]));
+    expect(breathAt(-5)).toBe(0);
   });
 });
 
 describe('the character creator', () => {
-  it('shows the C-scale figure large, wearing nothing, as the middle of the form', () => {
+  it('shows the figure large, wearing nothing, as the middle of the form', () => {
     mount();
-    expect(FIGURE2_W).toBe(56);
-    expect(FIGURE2_H).toBe(72);
     // jsdom's window is 1024 x 768: three to one.
     expectScale(figure(), 3);
     expect(figure().dataset.worn).toBe('');
@@ -152,16 +138,6 @@ describe('the character creator', () => {
     );
     expect(order.filter(Boolean)).toEqual(['figure', 'look', 'name']);
   });
-
-  it('breathes on the app’s clock before there is a character', () => {
-    const app = mount();
-    const canvas = figure();
-    expect(canvas.dataset.breath).toBe('0');
-    clock += IDLE2_FRAME_MS;
-    app.tick();
-    expect(figure()).toBe(canvas);
-    expect(canvas.dataset.breath).toBe('1');
-  });
 });
 
 describe('the character sheet', () => {
@@ -181,7 +157,7 @@ describe('the character sheet', () => {
     q<HTMLButtonElement>(`[data-equip="${item}"]`).click();
   };
 
-  it('shows the C-scale figure large, three pixels an art pixel, in the saved look', () => {
+  it('shows the figure large, three pixels an art pixel, in the saved look', () => {
     geared({});
     expectScale(figure(), 3);
     expect(figure().dataset.look?.split(' ')[0]).toBe(LOOK_CHOICES2.skin[2]!.id);
@@ -224,34 +200,16 @@ describe('the character sheet', () => {
     expect([...root.querySelectorAll('[data-slot]')]).toEqual(slotsBefore);
   });
 
-  it('breathes in place on the app’s tick, drawing only when the breath changes', () => {
+  it('is drawn once, and left alone by the app’s ticks', () => {
     const app = geared({});
-    const sheet = q('.sheet');
     const canvas = figure();
-    const draws = (): number => Number(canvas.dataset.draws);
-    const before = draws();
-    // Frames within the same breath draw nothing.
-    for (let i = 0; i < 5; i++) {
-      clock += 16;
+    const before = canvas.dataset.draws;
+    for (let i = 0; i < 30; i++) {
+      clock += 100;
       app.tick();
     }
-    expect(canvas.dataset.breath).toBe('0');
-    expect(draws()).toBe(before);
-    // The breath in: the same canvas, drawn once.
-    clock += IDLE2_FRAME_MS;
-    app.tick();
-    expect(canvas.dataset.breath).toBe('1');
-    expect(draws()).toBe(before + 1);
-    clock += 16;
-    app.tick();
-    expect(draws()).toBe(before + 1);
-    // And out again. Nothing around it was rebuilt.
-    clock += IDLE2_FRAME_MS;
-    app.tick();
-    expect(canvas.dataset.breath).toBe('0');
-    expect(draws()).toBe(before + 2);
     expect(figure()).toBe(canvas);
-    expect(q('.sheet')).toBe(sheet);
+    expect(canvas.dataset.draws).toBe(before);
     expect(root.querySelectorAll('[data-figure] canvas')).toHaveLength(1);
   });
 
@@ -265,71 +223,28 @@ describe('the character sheet', () => {
     expect(q('[data-slot="wrist"]').textContent).toBe('Wrist');
   });
 
-  it('fills a square with what is worn at the hero’s grain, three CSS pixels an art pixel', () => {
-    // At 3x the doll shows the 24-pixel icon at 9 device pixels an art pixel (72 CSS, the
-    // square's inside, as the hero beside it); the bank's choices under the doll stay at 32.
-    vi.stubGlobal('devicePixelRatio', 3);
-    try {
-      geared({ iron_sword: 1, iron_helmet: 1 });
-      wear('main_hand', 'iron_sword');
-      const sword = q<HTMLCanvasElement>('[data-slot="main_hand"] canvas.doll-icon');
-      expect([sword.width, sword.height]).toEqual([216, 216]);
-      expect([sword.style.width, sword.style.height]).toEqual(['72px', '72px']);
-      expect(sword.dataset.per).toBe(String(deviceScale(3, 3)));
-      // The square is the icon and its 2-pixel border, so the icon fills it, centred.
-      expect(q('.doll').style.getPropertyValue('--slot')).toBe('76px');
-      expect(dollSlotSize(3)).toBe(76);
-      q<HTMLButtonElement>('[data-slot="head"]').click();
-      const choice = q<HTMLCanvasElement>('[data-equip="iron_helmet"] canvas.icon');
-      expect(choice.style.width).toBe('32px');
-      expect(choice.classList).not.toContain('doll-icon');
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('keeps the doll’s icons whole and centred at 2x and at 2.625x', () => {
-    // Device pixels an art pixel: 6 at 2x (72 CSS), 8 at 2.625x (73.14 CSS). The canvas
-    // holds the picture alone (art pads its own at the right and foot there), and the
-    // square is sized to it, so it sits in the middle.
-    for (const [dpr, per] of [
-      [2, 6],
-      [2.625, 8],
+  it('fills a square with what is worn, and the square is no less than a thumb’s, on any phone', () => {
+    for (const [width, dpr] of [
+      [390, 3],
+      [360, 2],
+      [412, 2.625],
+      [320, 2],
     ] as const) {
+      vi.stubGlobal('innerWidth', width);
       vi.stubGlobal('devicePixelRatio', dpr);
       try {
         geared({ iron_sword: 1 });
         wear('main_hand', 'iron_sword');
+        const css = sheetScale(width, dpr);
         const sword = q<HTMLCanvasElement>('[data-slot="main_hand"] canvas.doll-icon');
-        expect([sword.width, sword.height]).toEqual([ICON_ART * per, ICON_ART * per]);
-        expect(parseFloat(sword.style.width) * dpr).toBeCloseTo(ICON_ART * per, 9);
-        expect(dollSlotSize(dpr)).toBeCloseTo((ICON_ART * per) / dpr + 4, 9);
+        expect(parseFloat(sword.style.width)).toBeCloseTo(ICON_ART * css, 0);
+        expect(sword.dataset.item).toBe('iron_sword');
+        const slot = dollSlotSize(dpr, css);
+        expect(q('.doll').style.getPropertyValue('--slot')).toBe(`${slot}px`);
+        expect(slot).toBeGreaterThanOrEqual(48);
       } finally {
         vi.unstubAllGlobals();
       }
-    }
-  });
-
-  it('keeps the squares at the hero’s grain on a 320-wide phone too, two to one', () => {
-    vi.stubGlobal('innerWidth', 320);
-    vi.stubGlobal('devicePixelRatio', 2);
-    try {
-      geared({ iron_sword: 1 });
-      wear('main_hand', 'iron_sword');
-      expect(figure().style.width).toBe(`${FIGURE2_W * 2}px`);
-      const sword = q<HTMLCanvasElement>('[data-slot="main_hand"] canvas.doll-icon');
-      expect(sword.style.width).toBe(`${ICON_ART * 2}px`);
-      // 52-pixel squares: still more than a thumb's 48.
-      expect(q('.doll').style.getPropertyValue('--slot')).toBe('52px');
-    } finally {
-      vi.unstubAllGlobals();
-    }
-  });
-
-  it('sizes the squares from art’s own icons', () => {
-    for (const id of ['iron_sword', 'iron_helmet', 'shell_necklace', 'bronze_arrows']) {
-      const pic = itemIconPicture(id)!;
-      expect([pic.grid.w, pic.grid.h], id).toEqual([ICON_ART, ICON_ART]);
     }
   });
 

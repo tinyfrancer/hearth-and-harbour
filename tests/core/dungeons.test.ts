@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Content, DungeonDef } from '../../src/core/content';
 import { dungeonStatus, dungeonsInOrder, mayEnter, newlyOpened } from '../../src/core/dungeons';
+import { advanceIdleRun, startIdleRun } from '../../src/core/idleRun';
 import { settleRun } from '../../src/core/run';
 import { newGame, type GameState } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
@@ -32,6 +33,11 @@ const tables: Content = {
 };
 
 const fresh = (): GameState => newGame('Cody', 0);
+/** As it stands after `clears` trips home from a dungeon. */
+const cleared = (state: GameState, dungeon: string, clears = 1): GameState => ({
+  ...state,
+  dungeons: { ...state.dungeons, [dungeon]: { clears } },
+});
 const fighter = (level: number): GameState => {
   const xp = xpForLevel(level);
   return { ...fresh(), skills: { melee: xp, defence: xp, vitality: xp } };
@@ -50,13 +56,9 @@ describe('dungeonStatus', () => {
 
   it('locks one behind a first clear until that dungeon is cleared', () => {
     expect(dungeonStatus(fresh(), 'cove', tables)?.state).toBe('locked');
-    const cleared = settleRun(fresh(), { cleared: 'cave', timeMs: 95_000 }, tables);
-    expect(dungeonStatus(cleared, 'cove', tables)?.state).toBe('open');
-    expect(dungeonStatus(cleared, 'cave', tables)).toMatchObject({
-      state: 'cleared',
-      clears: 1,
-      bestMs: 95_000,
-    });
+    const home = cleared(fresh(), 'cave');
+    expect(dungeonStatus(home, 'cove', tables)?.state).toBe('open');
+    expect(dungeonStatus(home, 'cave', tables)).toMatchObject({ state: 'cleared', clears: 1 });
   });
 
   it('locks one behind a combat level until the character reaches it', () => {
@@ -66,8 +68,8 @@ describe('dungeonStatus', () => {
 
   it('never opens a landing to come, whatever is done, nor counts a clear of it', () => {
     expect(dungeonStatus(fighter(99), 'later', tables)?.state).toBe('soon');
-    const tried = settleRun(fresh(), { cleared: 'later' }, tables);
-    expect(tried.dungeons).toEqual({});
+    const tried = cleared(fresh(), 'later');
+    expect(dungeonStatus(tried, 'later', tables)).toMatchObject({ state: 'soon', clears: 0 });
     expect(mayEnter(tried, 'later', tables)).toBe(false);
   });
 
@@ -78,13 +80,13 @@ describe('dungeonStatus', () => {
   });
 
   it('lets the boat go to open and cleared dungeons only', () => {
-    const cleared = settleRun(fresh(), { cleared: 'cave' }, tables);
+    const home = cleared(fresh(), 'cave');
     expect(['cave', 'cove', 'keep'].map((id) => mayEnter(fresh(), id, tables))).toEqual([
       true,
       false,
       false,
     ]);
-    expect(['cave', 'cove'].map((id) => mayEnter(cleared, id, tables))).toEqual([true, true]);
+    expect(['cave', 'cove'].map((id) => mayEnter(home, id, tables))).toEqual([true, true]);
   });
 
   it('lists the chart in its order, not the table’s', () => {
@@ -109,12 +111,10 @@ describe('dungeonStatus', () => {
 describe('newlyOpened', () => {
   it('names the landings a first clear or a level opened, and nothing already open or still to come', () => {
     const before = fresh();
-    const cleared = settleRun(before, { cleared: 'cave' }, tables);
-    expect(newlyOpened(before, cleared, tables).map((d) => d.id)).toEqual(['cove']);
+    const home = cleared(before, 'cave');
+    expect(newlyOpened(before, home, tables).map((d) => d.id)).toEqual(['cove']);
     // A second clear opens nothing new.
-    expect(newlyOpened(cleared, settleRun(cleared, { cleared: 'cave' }, tables), tables)).toEqual(
-      [],
-    );
+    expect(newlyOpened(home, cleared(before, 'cave', 2), tables)).toEqual([]);
     // A level gained opens the keep; the landing to come never.
     expect(newlyOpened(fighter(9), fighter(10), tables).map((d) => d.id)).toEqual(['keep']);
     expect(newlyOpened(before, before, tables)).toEqual([]);
@@ -122,32 +122,41 @@ describe('newlyOpened', () => {
 
   it('opens Thistlewood Burrow on the grotto’s first clear', () => {
     const before = fresh();
-    const after = settleRun(before, { cleared: 'brinebeards_grotto' }, CONTENT);
+    const after = cleared(before, 'brinebeards_grotto');
     expect(newlyOpened(before, after, CONTENT).map((d) => d.id)).toEqual(['thistlewood_burrow']);
     expect(mayEnter(after, 'thistlewood_burrow', CONTENT)).toBe(true);
     // Its own first clear opens nothing yet: the landing after it is still to come.
-    const burrow = settleRun(after, { cleared: 'thistlewood_burrow' }, CONTENT);
+    const burrow = cleared(after, 'thistlewood_burrow');
     expect(newlyOpened(after, burrow, CONTENT)).toEqual([]);
   });
 });
 
-describe('a first clear', () => {
-  it('pays its reward once, with the run’s own loot, and never again', () => {
-    const first = settleRun(fresh(), { cleared: 'cave', loot: { sword: 2 } }, tables);
-    expect(first.bank).toEqual({ sword: 3 });
-    const second = settleRun(first, { cleared: 'cave' }, tables);
-    expect(second.bank).toEqual({ sword: 3 });
-    expect(second.dungeons.cave?.clears).toBe(2);
+describe('a first trip home', () => {
+  const HOUR = 60 * 60 * 1000;
+  /** Sent to the cave, an hour gone: many trips home, for a hero who can hold their own. */
+  const anHour = (state: GameState): GameState => {
+    const sent = startIdleRun(state, 'tidepool_cave', CONTENT, Date.UTC(2026, 9, 11, 12));
+    if (!sent.ok) throw new Error(sent.reason);
+    return advanceIdleRun(sent.state, HOUR, CONTENT);
+  };
+
+  it('pays the cave’s sword and five shrimp once, on top of what was found, and never again', () => {
+    const first = anHour(fighter(10));
+    expect(first.dungeons.tidepool_cave!.clears).toBeGreaterThan(5);
+    expect([first.bank.bronze_sword, first.bank.cooked_shrimp]).toEqual([1, 5]);
+    // Nothing the cave's foes drop: only the reward is of these.
+    const again = anHour({ ...first, idleRun: null });
+    expect(again.dungeons.tidepool_cave!.clears).toBeGreaterThan(
+      first.dungeons.tidepool_cave!.clears,
+    );
+    expect([again.bank.bronze_sword, again.bank.cooked_shrimp]).toEqual([1, 5]);
   });
 
-  it('pays nothing for a run that did not clear', () => {
-    expect(settleRun(fresh(), { loot: { sword: 1 } }, tables).bank).toEqual({ sword: 1 });
-  });
-
-  it('gives a new character a bronze sword and five shrimp for the cave', () => {
-    const after = settleRun(fresh(), { cleared: 'tidepool_cave', coins: 9 }, CONTENT);
-    expect(after.bank).toEqual({ bronze_sword: 1, cooked_shrimp: 5 });
-    expect(after.coins).toBe(9);
+  it('pays nothing until a trip has come home', () => {
+    const sent = startIdleRun(fighter(10), 'tidepool_cave', CONTENT, 0);
+    if (!sent.ok) throw new Error(sent.reason);
+    const rowing = advanceIdleRun(sent.state, 30_000, CONTENT);
+    expect([rowing.bank, rowing.dungeons]).toEqual([{}, {}]);
   });
 });
 

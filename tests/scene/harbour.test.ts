@@ -1,15 +1,15 @@
+import { forgetRemembered } from '../../src/scene/remember';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TOWN2_H, TOWN2_TILE, TOWN2_W } from '../../src/art/town2/town';
 import { newGame, type GameState } from '../../src/core/state';
+import { startIdleRun } from '../../src/core/idleRun';
 import { CONTENT } from '../../src/data';
 import { cameraFor } from '../../src/scene/camera';
-import { forgetLessons } from '../../src/scene/lessons';
 import { centreOf, type Point } from '../../src/scene/tileMap';
-import { BOAT_LANDING2, STANDING2, town2Scene } from '../../src/scene/town2';
-import { town2Facts, type TownAnswer, type TownRequest } from '../../src/scene/town2Facts';
+import { BOAT_LANDING2, town2Scene } from '../../src/scene/town2';
 import { FOCUS_RISE2 } from '../../src/scene/town2Place';
 import { PAN_MS } from '../../src/scene/townMarks';
-import { heroAt, resetTown, runNow, townCamera, townView } from '../../src/scene/townView';
+import { heroAt, resetTown, townCamera, townView } from '../../src/scene/townView';
 import type { Shell, ShellRequest, View } from '../../src/ui/view';
 
 // The way out of town, in jsdom, driven as a thumb would: the boat, the
@@ -28,7 +28,7 @@ beforeEach(() => {
   appNow = 1_700_000_000_000;
   character = newGame('Cody', 0);
   resetTown();
-  forgetLessons();
+  forgetRemembered();
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -56,9 +56,11 @@ function shellSpy(requests: (ShellRequest | null)[] = []): Shell & { calls: stri
     calls,
     openTab: (tab) => calls.push(`tab:${tab}`),
     openSkill: (id) => calls.push(`skill:${id}`),
-    pauseIdle: (on) => calls.push(`pause:${on}`),
-    fullScreen: (on) => calls.push(`full:${on}`),
-    settleRun: () => calls.push('settle'),
+    sendIdle: (dungeon) => {
+      calls.push(`send:${dungeon}`);
+      return true;
+    },
+    callHome: () => calls.push('home'),
     takeRequest: () => requests.shift() ?? null,
     chartOpened: () => calls.push('chart'),
   };
@@ -83,6 +85,15 @@ function wait(view: View, ms: number): void {
     appNow += 50;
     view.update?.(character, appNow);
   }
+}
+
+/** The town’s first print come in, and its first frames shown. */
+async function painted(view: View, ms: number): Promise<void> {
+  for (let i = 0; i < 100 && view.el.querySelector('.scene-loading'); i++) {
+    await new Promise((done) => setTimeout(done, 5));
+    wait(view, 50);
+  }
+  wait(view, ms);
 }
 
 /** A tap in town where the stage puts it: by its last frame's camera, or the hero's (3x: a CSS pixel an art pixel). */
@@ -154,7 +165,10 @@ describe('the harbour chart, opened in town', () => {
     expect(shell.calls.filter((c) => c === 'chart')).toHaveLength(1);
   });
 
-  it('rows out to the landing picked, a new player with lessons, one who has cleared it without', () => {
+  const pressed = (view: View, words: string): void =>
+    [...chart(view)!.querySelectorAll('button')].find((b) => b.textContent === words)!.click();
+
+  it('rows out to the landing picked: the hero is sent, and the chart closes on it', () => {
     const shell = shellSpy(['chart']);
     const view = shown(shell);
     wait(view, 100);
@@ -162,24 +176,25 @@ describe('the harbour chart, opened in town', () => {
     expect(
       chart(view)!.querySelector('.chart-landing[aria-pressed="true"]')!.getAttribute('data-id'),
     ).toBe('tidepool_cave');
-    [...chart(view)!.querySelectorAll('button')].find((b) => b.textContent === 'Row out')!.click();
-    wait(view, 100);
-    expect(runNow()!.dungeon).toBe('tidepool_cave');
-    expect(runNow()!.lessons).toMatchObject({ off: false });
-    expect(shell.calls).toContain('full:true');
+    pressed(view, 'Row out');
+    expect(shell.calls).toContain('send:tidepool_cave');
+    expect(chart(view)).toBeNull();
+    // The town stays: a trip is watched from the menus, not played here.
+    wait(view, 200);
+    expect(view.el.querySelector('canvas.scene-canvas')).not.toBeNull();
+  });
 
-    view.el.remove();
-    resetTown();
-    forgetLessons();
-    character = { ...newGame('Cody', 0), dungeons: { tidepool_cave: { clears: 1 } } };
-    const again = shown(shellSpy(['chart']));
-    wait(again, 100);
-    chart(again)!
-      .querySelector<HTMLButtonElement>('.chart-landing[data-id="tidepool_cave"]')!
-      .click();
-    [...chart(again)!.querySelectorAll('button')].find((b) => b.textContent === 'Row out')!.click();
-    wait(again, 100);
-    expect(runNow()!.lessons).toMatchObject({ off: true });
+  it('shows where the hero is while away, with the way to call them home', () => {
+    const sent = startIdleRun(character, 'tidepool_cave', CONTENT, appNow);
+    if (!sent.ok) throw new Error(sent.reason);
+    character = sent.state;
+    const shell = shellSpy(['chart']);
+    const view = shown(shell);
+    wait(view, 100);
+    expect(chart(view)!.querySelector('.chart-state')!.textContent).toBe('Away there now');
+    pressed(view, 'Call the hero home');
+    expect(shell.calls).toContain('home');
+    expect(chart(view)).toBeNull();
   });
 
   it('has no Row out for a landing to come: what opens it instead', () => {
@@ -195,45 +210,19 @@ describe('the harbour chart, opened in town', () => {
 });
 
 describe('a new save’s first look at the town', () => {
-  /** A stand-in for the town's worker that answers at once with a painted town. */
-  class FakeWorker {
-    onmessage: ((event: MessageEvent<TownAnswer>) => void) | null = null;
-    onerror: (() => void) | null = null;
-    postMessage(request: TownRequest): void {
-      const facts = town2Facts();
-      const bitmap = (): ImageBitmap => ({ width: 8, height: 8, close() {} }) as ImageBitmap;
-      const answer = (a: TownAnswer) => this.onmessage?.({ data: a } as MessageEvent<TownAnswer>);
-      if (request.facts) answer({ kind: 'facts', facts });
-      answer({
-        kind: 'town',
-        paint: {
-          time: request.time,
-          composed: true,
-          still: bitmap(),
-          pieces: [bitmap()],
-          standing: [{ piece: 0, x: 10, y: 10, base: 18 }],
-          foam: { x: 0, y: 0, image: bitmap() },
-          smoke: facts.smoke.map(() => [bitmap(), bitmap()]),
-          gull: { right: bitmap(), left: bitmap() },
-          folk: STANDING2.map(() => [0, 1].map(() => ({ right: bitmap(), left: bitmap() }))),
-          cells: new Int16Array(TOWN2_W * TOWN2_H),
-        },
-      });
-    }
-    terminate(): void {}
-  }
-
   beforeEach(() => {
-    vi.stubGlobal('Worker', FakeWorker);
+    // Pixels can be made (so there is a town to pan over), but jsdom has no 2D context.
     vi.stubGlobal('ImageData', class {});
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 8, height: 8, close() {} }));
+    vi.stubGlobal('fetch', async () => new Response('x'));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   });
 
-  it('pans to the boat and back once, and a tap skips it', () => {
+  it('pans to the boat and back once, and a tap skips it', async () => {
     const view = shown(shellSpy());
     wait(view, 100);
     layOut();
-    wait(view, 100);
+    await painted(view, 100);
     // jsdom draws nothing, so the camera is read from the stage's own frame only where it draws:
     // the pan is seen in the hero not moving while it plays, and a tap ending it doing nothing else.
     const before = heroAt();
@@ -246,7 +235,7 @@ describe('a new save’s first look at the town', () => {
     // Once a page: a second view does not pan again; a tap walks.
     view.el.remove();
     const again = shown(shellSpy());
-    wait(again, 100);
+    await painted(again, 100);
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
     c2.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, clientX: 10, clientY: 10 }));
@@ -255,7 +244,7 @@ describe('a new save’s first look at the town', () => {
     expect(PAN_MS).toBeLessThan(5000);
   });
 
-  it('is remembered in the save through the shell: a reloaded page of the same save does not pan', () => {
+  it('is remembered in the save through the shell: a reloaded page of the same save does not pan', async () => {
     const store = new Set<string>();
     const keeping = (): Shell =>
       Object.assign(shellSpy(), {
@@ -263,14 +252,14 @@ describe('a new save’s first look at the town', () => {
         remember: (key: string) => void store.add(key),
       });
     const view = shown(keeping());
-    wait(view, 200);
+    await painted(view, 200);
     expect([...store]).toEqual(['town.pan']);
     // A reload: the page forgets everything, the save does not.
     view.el.remove();
     resetTown();
-    forgetLessons();
+    forgetRemembered();
     const again = shown(keeping());
-    wait(again, 100);
+    await painted(again, 100);
     const before = heroAt();
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));
@@ -280,14 +269,14 @@ describe('a new save’s first look at the town', () => {
     expect(heroAt().walking || heroAt().x !== before.x || heroAt().y !== before.y).toBe(true);
   });
 
-  it('falls back to the page where the shell cannot remember: a reload pans again', () => {
+  it('falls back to the page where the shell cannot remember: a reload pans again', async () => {
     const view = shown(shellSpy());
-    wait(view, 200);
+    await painted(view, 200);
     view.el.remove();
     resetTown();
-    forgetLessons();
+    forgetRemembered();
     const again = shown(shellSpy());
-    wait(again, 200);
+    await painted(again, 200);
     const before = heroAt();
     const c2 = again.el.querySelector<HTMLCanvasElement>('canvas.scene-canvas')!;
     c2.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: 10, clientY: 10 }));

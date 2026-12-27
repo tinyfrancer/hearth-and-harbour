@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { award, meets, takeStock, totalLevel } from '../../src/core/achievements';
+import { award, listed, meets, takeStock, totalLevel } from '../../src/core/achievements';
 import type { AchievementRule, Content } from '../../src/core/content';
 import { newGame, type GameState } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
@@ -145,13 +145,8 @@ describe('what an achievement asks', () => {
     expect(check({ kind: 'cleared', dungeon: 'cave' }, state)).toBe(true);
     expect(check({ kind: 'cleared', dungeon: 'cave', count: 3 }, state)).toBe(false);
     expect(check({ kind: 'cleared', dungeon: 'grotto' }, state)).toBe(false);
-    // A time asked for is a best time under it; an untimed clear has none.
-    expect(check({ kind: 'cleared', dungeon: 'cave', withinMs: 90_000 }, state)).toBe(false);
-    const timed = (bestMs: number) => at({ dungeons: { cave: { clears: 1, bestMs } } });
-    expect(check({ kind: 'cleared', dungeon: 'cave', withinMs: 90_000 }, timed(89_999))).toBe(true);
-    expect(check({ kind: 'cleared', dungeon: 'cave', withinMs: 90_000 }, timed(90_000))).toBe(
-      false,
-    );
+    // One that can no longer be earned is never met, whatever the save holds.
+    expect(check({ kind: 'past' }, state)).toBe(false);
     expect(check({ kind: 'coins', amount: 500 }, state)).toBe(true);
     expect(check({ kind: 'coins', amount: 501 }, state)).toBe(false);
     expect(check({ kind: 'thefts', count: 11 }, state)).toBe(true);
@@ -190,5 +185,24 @@ describe('earning achievements', () => {
   it('earns nothing from tables without achievements', () => {
     const state = at({ coins: 1000 });
     expect(award(state, { ...content, achievements: undefined }).state).toBe(state);
+  });
+});
+
+describe('achievements that can no longer be earned', () => {
+  const tables: Content = {
+    ...content,
+    achievements: {
+      ...content.achievements,
+      untouched: { id: 'untouched', name: 'Untouched', text: '', rule: { kind: 'past' } },
+    },
+  };
+
+  it('are listed only for whoever earned them, and are kept', () => {
+    const ids = (state: GameState) => listed(state, tables).map((def) => def.id);
+    expect(ids(at({}))).not.toContain('untouched');
+    const had = at({ achievements: ['untouched'] });
+    expect(ids(had)).toContain('untouched');
+    expect(award(had, tables).state.achievements).toContain('untouched');
+    expect(award(at({}), tables).earned).toEqual([]);
   });
 });

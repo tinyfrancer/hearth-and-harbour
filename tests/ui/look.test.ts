@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // The art lane's real choices grow over time; these stand in for a list with
 // several of one part and one of another, so the picker is tested either way.
-vi.mock('../../src/art/character2', () => ({
+vi.mock('../../src/art/figures', () => ({
   LOOK_CHOICES2: {
     skin: [
       { id: 's1', name: 'Pale' },
