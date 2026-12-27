@@ -87,9 +87,9 @@ function wait(view: View, ms: number): void {
 
 /** The town’s first print come in, and its first frames shown. */
 async function painted(view: View, ms: number): Promise<void> {
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 100 && view.el.querySelector('.scene-loading'); i++) {
+    await new Promise((done) => setTimeout(done, 5));
     wait(view, 50);
-    await new Promise((done) => setTimeout(done, 0));
   }
   wait(view, ms);
 }
