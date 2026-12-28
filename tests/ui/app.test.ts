@@ -121,19 +121,32 @@ describe('the app shell', () => {
     expect(q('.who').textContent).toBe('Cody');
     press('Replace Cody');
     expect(q('.who').textContent).toBe('Meg');
+    expect(new LocalStorageSaveService().before()?.name).toBe('Cody');
   });
 
-  it('deletes the character only after a second tap', () => {
+  it('starts over only after a second tap, and can bring back whoever was here', () => {
     mount();
     create('Cody');
     tab('menu');
-    press('Delete character');
+    press('Start over');
     press('Cancel');
     expect(new LocalStorageSaveService().load()?.name).toBe('Cody');
-    press('Delete character');
-    press('Delete Cody');
+    press('Start over');
+    press('Put Cody by');
     expect(new LocalStorageSaveService().load()).toBeNull();
     expect(root.querySelector('input[name="character-name"]')).not.toBeNull();
+    create('Meg');
+    tab('menu');
+    press('Bring back Cody');
+    press('Swap them');
+    expect(q('.who').textContent).toBe('Cody');
+    expect(new LocalStorageSaveService().before()?.name).toBe('Meg');
+    tab('menu');
+    press('Start over');
+    expect(root.textContent).toContain('Meg was put by before, and will be gone for good.');
+    press('Put Cody by');
+    press('Bring back Cody');
+    expect(q('.who').textContent).toBe('Cody');
   });
 
   describe('woodcutting', () => {

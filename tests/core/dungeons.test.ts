@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Content, DungeonDef } from '../../src/core/content';
 import { dungeonStatus, dungeonsInOrder, mayEnter, newlyOpened } from '../../src/core/dungeons';
-import { advanceIdleRun, startIdleRun } from '../../src/core/idleRun';
+import { advanceIdleRun, startIdleRun, takenUp } from '../../src/core/idleRun';
 import { settleRun } from '../../src/core/run';
 import { newGame, type GameState } from '../../src/core/state';
 import { xpForLevel } from '../../src/core/xp';
@@ -140,8 +140,39 @@ describe('a first trip home', () => {
     return advanceIdleRun(sent.state, HOUR, CONTENT);
   };
 
+  /** With a sword and food of their own already, so there is nothing to take up. */
+  const provided = (): GameState => ({
+    ...fighter(10),
+    equipment: { main_hand: { item: 'iron_sword', qty: 1 } },
+    food: { item: 'cooked_herring', qty: 500 },
+  });
+
+  it('takes the sword in hand and the shrimp to eat where there was nothing, and says which', () => {
+    const before = fighter(10);
+    const first = anHour(before);
+    expect(first.equipment.main_hand).toEqual({ item: 'bronze_sword', qty: 1 });
+    expect(first.bank.bronze_sword).toBeUndefined();
+    expect(first.bank.cooked_shrimp).toBeUndefined();
+    const cave = CONTENT.dungeons!.tidepool_cave!;
+    expect(takenUp(before, first, cave, CONTENT)).toEqual(['bronze_sword', 'cooked_shrimp']);
+    expect(takenUp(provided(), anHour(provided()), cave, CONTENT)).toEqual([]);
+  });
+
+  it('is the same sum however the time is cut up, the sword in hand from the second trip on', () => {
+    const start = startIdleRun(fighter(1), 'tidepool_cave', CONTENT, Date.UTC(2026, 9, 11, 12));
+    if (!start.ok) throw new Error(start.reason);
+    const whole = advanceIdleRun(start.state, HOUR / 2, CONTENT);
+    expect(whole.dungeons.tidepool_cave!.clears).toBeGreaterThan(2);
+    for (const step of [977, 61_234]) {
+      let state = start.state;
+      for (let spent = 0; spent < HOUR / 2; spent += step)
+        state = advanceIdleRun(state, Math.min(step, HOUR / 2 - spent), CONTENT);
+      expect(state).toEqual(whole);
+    }
+  });
+
   it('pays the cave’s sword and five shrimp once, on top of what was found, and never again', () => {
-    const first = anHour(fighter(10));
+    const first = anHour(provided());
     expect(first.dungeons.tidepool_cave!.clears).toBeGreaterThan(5);
     expect([first.bank.bronze_sword, first.bank.cooked_shrimp]).toEqual([1, 5]);
     // Nothing the cave's foes drop: only the reward is of these.

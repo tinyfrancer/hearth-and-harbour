@@ -6,6 +6,22 @@ the Burrow as a landing to come (Needs, wave 21).
 
 ## Done
 
+- Starting fresh (branch `claude/fresh-start`; Cody, Dec 28, 2026: "My goal is to begin playing both
+  fresh this week"), from playing the first days from nothing. **No save version**: nothing in the
+  state is new.
+  - **A first clear is taken up where there is nothing** (`takeUp` in `src/core/idleRun.ts`): a
+    thing to wear goes on if its slot is empty and the level is there, a thing to eat into an empty
+    food slot, the rest to the bank. Before, the cave's sword and shrimp sat in the bank while the
+    hero went back bare-handed: sent out and left eight hours, a third of 200 new heroes were beaten
+    on a Rich Pickings day. Now it is about 1 in 25, and none on a Slack Tide.
+  - It changes the next trip's fight, so `walkIdle` stops at a first clear and `advanceIdleRun` goes
+    on from there; `advance(a)` then `advance(b)` is still `advance(a + b)` (tested across one).
+    `takenUp` reads which things were, for the toast and the away report (`firstClearWords`).
+  - **Rowing out shows**: the strip's bar fills and counts down on the way (`setOutMs`). The first
+    minute of a new game was an empty bar.
+  - **Start over puts by** (`putBy`, `before`, `bringBack` on `SaveService`; `:save:before`), one
+    deep, and so does loading a save over a character. Both used to be for good.
+
 - S18: the house (branch `house/s18-hearth`), one session across all three lanes' folders: rules,
   art, page and town door together. **Save version 13**: step 12 adds
   `house: { built: [], shown: {}, rested: 0 }` and changes nothing else.
@@ -1132,7 +1148,8 @@ false`, `run: null`, `look.beard: 'none'`; a bounty already held keeps no `point
     `dungeonsInOrder` (by `order`). A landing to come is always `soon` and never counts a clear.
   - **First clears pay**: `settleRun` puts a dungeon's `firstClear` in the bank once, on the run
     that takes its clears from 0 to 1, beside what the run picked up (`firstClearOf`). The shell
-    says so in a toast ("First clear of Tidepool Cave! Into the bank: …").
+    says so in a toast ("First clear of Tidepool Cave! Into the bank: …"). Since Dec 28, 2026, what
+    there is an empty place for is taken up instead (`takeUp`).
   - **The Tidepool Cave's numbers** (its own cast rows; hit points are blows needed, since a
     brand-new character's landed blow does exactly 1):
 

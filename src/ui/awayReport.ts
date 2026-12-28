@@ -2,6 +2,7 @@ import { OFFLINE_CAP_MS, type AwayReport } from '../core/away';
 import { COINS_PER_POINT } from '../core/bounty';
 import type { Content } from '../core/content';
 import { button, h } from './dom';
+import { firstClearWords } from './firstClear';
 import { counted, formatDuration, formatNumber, listed } from './format';
 
 /**
@@ -97,7 +98,10 @@ export function awayReportOverlay(
     fight.push(
       `${runs === 0 ? 'No trip' : counted(runs, 'trip')} home from ${dungeon?.name ?? 'the dungeon'}, ${formatNumber(kills)} ${kills === 1 ? 'foe' : 'foes'} felled.`,
     );
-    if (first) fight.push(`First clear of ${dungeon?.name ?? 'the dungeon'}!`);
+    if (first && dungeon)
+      fight.push(
+        `First clear of ${dungeon.name}!${firstClearWords(dungeon, report.dungeon.took, content)}`,
+      );
     if (opened.length > 0) {
       const names = listed(opened.map((id) => content.dungeons?.[id]?.name ?? id));
       fight.push(

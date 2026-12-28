@@ -9,7 +9,12 @@ export interface MenuActions {
   saveNow(): boolean;
   importSave(state: GameState): void;
   showGallery(): void;
-  deleteCharacter(): void;
+  /** Whoever is here is put by, and the game starts again from the creator. */
+  startOver(): void;
+  /** Whoever was put by before, or null. */
+  putBy: GameState | null;
+  /** The one put by comes back, and whoever is here is put by instead. */
+  bringBack(): void;
   /** Back to the title screen (the game is saved first). */
   showTitle(): void;
   /** What there is to choose about the sound (`soundControls`). */
@@ -59,22 +64,43 @@ export function menuScreen(current: () => GameState, actions: MenuActions): HTML
     codeOut,
   ]);
 
+  const { putBy } = actions;
   const confirmHolder = h('div', { class: 'stack' });
-  const remove = h('section', { class: 'panel stack' }, [
+  const asked = (text: string, yes: string, go: () => void): void =>
+    confirmHolder.replaceChildren(
+      h('p', { text }),
+      h('div', { class: 'row' }, [
+        button(yes, go, 'danger'),
+        button('Cancel', () => confirmHolder.replaceChildren()),
+      ]),
+    );
+  const again = h('section', { class: 'panel stack' }, [
     h('h2', { text: 'Start over' }),
+    h('p', {
+      class: 'muted',
+      text: `Begin again with somebody new. ${name} is put by on this device, and can be brought back from here.`,
+    }),
     button(
-      'Delete character',
-      () => {
-        confirmHolder.replaceChildren(
-          h('p', { text: `Delete ${name} for good? This cannot be undone.` }),
-          h('div', { class: 'row' }, [
-            button(`Delete ${name}`, actions.deleteCharacter, 'danger'),
-            button('Cancel', () => confirmHolder.replaceChildren()),
-          ]),
-        );
-      },
+      'Start over',
+      () =>
+        asked(
+          `Put ${name} by and start again?${putBy ? ` ${putBy.name} was put by before, and will be gone for good.` : ''}`,
+          `Put ${name} by`,
+          actions.startOver,
+        ),
       'danger',
     ),
+    ...(putBy
+      ? [
+          button(`Bring back ${putBy.name}`, () =>
+            asked(
+              `Bring back ${putBy.name}, and put ${name} by instead?`,
+              'Swap them',
+              actions.bringBack,
+            ),
+          ),
+        ]
+      : []),
     confirmHolder,
   ]);
 
@@ -82,8 +108,12 @@ export function menuScreen(current: () => GameState, actions: MenuActions): HTML
     button('Title screen', actions.showTitle),
     actions.sound,
     save,
-    importPanel({ replacing: name, onImport: actions.importSave }),
-    remove,
+    importPanel({
+      replacing: name,
+      ...(putBy ? { putBy: putBy.name } : {}),
+      onImport: actions.importSave,
+    }),
+    again,
     h('section', { class: 'panel stack' }, [
       h('h2', { text: 'Workshop' }),
       h('p', { class: 'muted', text: 'Art as it is drawn, before the game has a place for it.' }),

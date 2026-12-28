@@ -45,11 +45,11 @@ import {
   show,
   trophyNews,
 } from '../core/house';
-import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../core/idleRun';
+import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun, takenUp } from '../core/idleRun';
 import { choosePack } from '../core/packing';
 import { goalsMetSince } from '../core/tripGoals';
 import { remember, remembered } from '../core/remembered';
-import { firstClearOf, settleRun } from '../core/run';
+import { settleRun } from '../core/run';
 import { buyFromStore } from '../core/store';
 import { SLOTS, type Content } from '../core/content';
 import { newGame, skillLevel, stat, type Fight, type GameState } from '../core/state';
@@ -86,6 +86,7 @@ import {
   restedLine,
 } from './houseScreen';
 import { fullLook } from './look';
+import { firstClearWords } from './firstClear';
 import { counted, listed } from './format';
 import { menuScreen } from './menuScreen';
 import { titleScreen, type TitleScreen } from './titleScreen';
@@ -362,12 +363,8 @@ export function mountApp(
     for (const dungeon of Object.values(content.dungeons ?? {})) {
       if ((before.dungeons[dungeon.id]?.clears ?? 0) > 0 || !after.dungeons[dungeon.id]?.clears)
         continue;
-      const reward = firstClearOf(dungeon, content).map(({ item, qty }) =>
-        qty === 1 ? `a ${content.items[item]!.name}` : `${qty} ${content.items[item]!.name}`,
-      );
-      said.push(
-        `First clear of ${dungeon.name}!${reward.length > 0 ? ` Into the bank: ${listed(reward)}.` : ''}`,
-      );
+      const taken = takenUp(before, after, dungeon, content);
+      said.push(`First clear of ${dungeon.name}!${firstClearWords(dungeon, taken, content)}`);
     }
     const opened = newlyOpened(before, after, content).map((next) => next.name);
     if (opened.length > 0)
@@ -467,6 +464,22 @@ export function mountApp(
     lastTick = now();
     save();
     render();
+  };
+
+  /** Puts the character here by, before another takes their place; says so if the device won't. */
+  const puttingBy = (): boolean => {
+    save();
+    if (saves.putBy()) return true;
+    toast('This device would not keep a copy, so nothing has changed.');
+    return false;
+  };
+
+  /** The one put by comes back, and whoever was here is put by instead. */
+  const bringBack = (): void => {
+    if (state) save();
+    const back = saves.bringBack();
+    if (back) adopt(back);
+    else toast('That one could not be brought back, so nothing has changed.');
   };
 
   const toast = (text: string, ms = TOAST_MS): void => {
@@ -767,13 +780,17 @@ export function mountApp(
       return {
         el: menuScreen(() => state ?? game, {
           saveNow: save,
-          importSave: adopt,
+          importSave: (next) => {
+            if (puttingBy()) adopt(next);
+          },
+          putBy: saves.before(),
+          bringBack,
           showGallery: () => {
             galleryOpen = true;
             render();
           },
-          deleteCharacter: () => {
-            saves.clear();
+          startOver: () => {
+            if (!puttingBy()) return;
             state = null;
             render();
           },
@@ -1167,6 +1184,8 @@ export function mountApp(
       creator = createScreen({
         onCreate: (name, look) => adopt(newGame(name, now(), look)),
         onImport: adopt,
+        putBy: saves.before(),
+        bringBack,
       });
       root.replaceChildren(creator.el);
       return;

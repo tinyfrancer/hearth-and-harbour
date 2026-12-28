@@ -15,6 +15,7 @@ import {
   hitPoints,
   hurt,
   leaveTask,
+  loadFood,
   maxHpFor,
   maxHitFor,
   rest,
@@ -24,7 +25,7 @@ import type { Content, DungeonDef, DungeonFoe, ModifierEffects } from './content
 import { dungeonDef } from './dungeons';
 import { leftInBoat } from './boat';
 import { firstClearOf } from './run';
-import { combatStyle, equipmentTotals } from './equipment';
+import { combatStyle, equip, equipmentTotals } from './equipment';
 import { afford, packDef } from './packing';
 import {
   dailyModifier,
@@ -108,7 +109,7 @@ function idleOf(dungeon: DungeonDef | undefined): {
 }
 
 /** The first walk of a run: rowing out, then to the first room. */
-function setOutMs(dungeon: DungeonDef): number {
+export function setOutMs(dungeon: DungeonDef): number {
   const idle = dungeon.idle!;
   return Math.max(1, idle.tripMs + idle.rooms[0]!.walkMs);
 }
@@ -189,11 +190,55 @@ export function alignIdleClock(state: GameState, now: number, utcOffset = 0): Ga
 
 /** Move idle runs forward by `ms`: their half of `advance`. A run that ends leaves the rest to heal in. */
 export function advanceIdleRun(state: GameState, ms: number, content: Content): GameState {
-  const { state: after, left } = walkIdle(state, ms, content);
+  let { state: after, left } = walkIdle(state, ms, content);
+  // Stopped short with the trips still going is a first clear: on, with what it brought.
+  while (left > 0 && after.idleRun) ({ state: after, left } = walkIdle(after, left, content));
   return left > 0 ? rest(after, left) : after;
 }
 
-/** The walk, and the time left when the runs ended (0 if they did not). */
+/**
+ * What a first clear brought, taken up on the way home where there was
+ * nothing: a thing to wear goes on if its place is empty and the level is
+ * there, a thing to eat into an empty food slot. The rest stays in the bank.
+ */
+function takeUp(state: GameState, items: readonly string[], content: Content): GameState {
+  let next = state;
+  for (const item of items) {
+    const def = content.items[item];
+    if (def?.equip) {
+      if (next.equipment[def.equip.slot] || def.equip.twoHanded) continue;
+      const worn = equip(next, item, content);
+      if (worn.ok) next = worn.state;
+    } else if (def?.heals && !next.food) {
+      const loaded = loadFood(next, item, content);
+      if (loaded.ok) next = loaded.state;
+    }
+  }
+  return next;
+}
+
+/** Which of a first clear's things were taken up between `before` and `after`, by item id. */
+export function takenUp(
+  before: GameState,
+  after: GameState,
+  dungeon: DungeonDef,
+  content: Content,
+): string[] {
+  return firstClearOf(dungeon, content)
+    .map(({ item }) => item)
+    .filter((item) => {
+      const slot = content.items[item]?.equip?.slot;
+      if (slot) return !before.equipment[slot] && after.equipment[slot]?.item === item;
+      // Eaten to the last one is still what became of it.
+      return (
+        Boolean(content.items[item]?.heals) &&
+        !before.food &&
+        (after.food?.item === item || !after.bank[item])
+      );
+    });
+}
+
+/** The walk, and the time left when the runs ended, or when a first clear stopped it (0 if neither). */
 function walkIdle(
   state: GameState,
   ms: number,
@@ -240,6 +285,8 @@ function walkIdle(
   const under = new Set(state.dungeons[run.dungeon]?.modifiers ?? []);
   let ended: IdleRunEnd | null = null;
   let time = ms;
+  /** Home from there for the first time: what it brought may change how the next trip is fought. */
+  let first = false;
   let hunting = state.bounty;
   let hunted = hunting?.done ?? 0;
   let book: BountyBook | null = null;
@@ -357,6 +404,7 @@ function walkIdle(
     }
     runs += 1;
     finished += 1;
+    first = finished === 1 && !state.dungeons[dungeon.id]?.clears;
     room = 0;
     // Rowing home and back: a hit point every REGEN_MS of it, at once.
     hp = Math.min(maxHpFor(vitality.level), hp + Math.floor(idle.tripMs / REGEN_MS));
@@ -422,7 +470,7 @@ function walkIdle(
     }
   };
 
-  while (!ended) {
+  while (!ended && !first) {
     if (foes.length === 0) {
       // Walking (or rowing): the only thing to happen is arriving.
       if (walkMs > time) {
@@ -486,7 +534,7 @@ function walkIdle(
     ? null
     : {
         ...run,
-        clock: run.clock + ms,
+        clock: run.clock + ms - time,
         modifier,
         packed,
         close,
@@ -502,7 +550,7 @@ function walkIdle(
         eaten,
         arrows,
       };
-  const next: GameState = {
+  let next: GameState = {
     ...state,
     skills,
     equipment,
@@ -530,8 +578,13 @@ function walkIdle(
     // The first ever home from there brings its reward once, on top of what was found.
     if (record.clears === 0) {
       next.bank = { ...next.bank };
-      for (const { item, qty } of firstClearOf(dungeon, content))
-        next.bank[item] = (next.bank[item] ?? 0) + qty;
+      const brought = firstClearOf(dungeon, content);
+      for (const { item, qty } of brought) next.bank[item] = (next.bank[item] ?? 0) + qty;
+      next = takeUp(
+        next,
+        brought.map(({ item }) => item),
+        content,
+      );
     }
     const left = leftInBoat(next, finished, content);
     if (left.length > 0)
@@ -547,7 +600,7 @@ function walkIdle(
   } else if (hunting && hunted !== hunting.done) {
     next.bounty = { ...hunting, done: hunted };
   }
-  return { state: next, left: end ? time : 0 };
+  return { state: next, left: end || first ? time : 0 };
 }
 
 /**

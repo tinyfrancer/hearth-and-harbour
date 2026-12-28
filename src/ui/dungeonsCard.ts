@@ -16,7 +16,7 @@ import { bar } from './bar';
 import { button, h, setText } from './dom';
 import { tripStage } from './tripStage';
 import { goalList, goalsLine, packPicker } from './tripExtras';
-import { counted, formatNumber, listed } from './format';
+import { counted, formatClock, formatNumber, listed } from './format';
 
 /** What the Dungeons card can ask of the app. */
 export interface DungeonsCardActions {
@@ -299,7 +299,7 @@ export function idleRunPanel(
     const modifier = idle.modifier ? modifierDef(content, idle.modifier) : undefined;
     setText(
       where,
-      `${idle.foes.length > 0 ? 'Fighting in' : idle.room === 0 ? 'Rowing out to' : 'Walking to'} room ${idle.room + 1} of ${rooms}${modifier ? ` · ${modifier.name}` : ''}`,
+      `${idle.foes.length > 0 ? 'Fighting in' : idle.room === 0 ? 'Rowing out to' : 'Walking to'} room ${idle.room + 1} of ${rooms}${idle.foes.length === 0 && idle.room === 0 ? `, ${formatClock(idle.walkMs)}` : ''}${modifier ? ` · ${modifier.name}` : ''}`,
     );
     const most = maxHp(now);
     health.set(idle.hp / most);

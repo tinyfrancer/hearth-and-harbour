@@ -190,14 +190,15 @@ describe('the harbour chart, asked for from the menus', () => {
     };
     until(1);
     const words =
-      'First clear of Tidepool Cave! Into the bank: a Bronze sword and 5 Cooked shrimp.';
+      'First clear of Tidepool Cave! In your hand: a Bronze sword. In your food slot: 5 Cooked shrimp.';
     expect(said.some((line) => line.includes(words))).toBe(true);
-    expect(saved()!.bank).toMatchObject({ bronze_sword: 1, cooked_shrimp: 5 });
+    expect(saved()!.equipment.main_hand).toEqual({ item: 'bronze_sword', qty: 1 });
+    expect(saved()!.food?.item).toBe('cooked_shrimp');
     root.querySelectorAll('.toast').forEach((el) => el.remove());
     said.length = 0;
     until(2);
     expect(said.some((line) => line.includes('First clear'))).toBe(false);
-    expect(saved()!.bank).toMatchObject({ bronze_sword: 1, cooked_shrimp: 5 });
+    expect(saved()!.bank.bronze_sword).toBeUndefined();
   });
 });
 

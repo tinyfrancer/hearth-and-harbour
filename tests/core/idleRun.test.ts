@@ -8,7 +8,7 @@ import { alignIdleClock, idleRunEnded, startIdleRun, stopIdleRun } from '../../s
 import { mayEnter } from '../../src/core/dungeons';
 import { DAY_MS, dailyModifier, localDay, modifierOn } from '../../src/core/progress';
 import { seedFrom } from '../../src/core/rng';
-import type { GameState } from '../../src/core/state';
+import { newGame, type GameState } from '../../src/core/state';
 import { tierUnlocked } from '../../src/core/tiers';
 import { CONTENT } from '../../src/data';
 import { characterAt } from '../data/fighting';
@@ -393,6 +393,7 @@ describe('the away report for trips', () => {
       food: 'cooked_herring',
       arrows: 0,
       first: false,
+      took: [],
       opened: [],
       packOut: null,
     });
@@ -405,5 +406,7 @@ describe('the away report for trips', () => {
     const start = sent(characterAt(25, { seed: 1, food: 500 }), GROTTO);
     const { report } = catchUp(start, HOUR, CONTENT);
     expect(report!.dungeon).toMatchObject({ dungeon: GROTTO, first: true, opened: [BURROW] });
+    const bare = catchUp(sent(newGame('T', 1), CAVE), HOUR / 6, CONTENT);
+    expect(bare.report!.dungeon!.took).toEqual(['bronze_sword', 'cooked_shrimp']);
   });
 });
