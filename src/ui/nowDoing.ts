@@ -2,13 +2,14 @@ import { actionDuration } from '../core/actions';
 import { monsterDef, playerCombat } from '../core/combat';
 import type { Content } from '../core/content';
 import { dungeonDef } from '../core/dungeons';
+import { setOutMs } from '../core/idleRun';
 import { modifierDef } from '../core/progress';
 import { bankCount, type GameState } from '../core/state';
 import type { Prefs } from '../persistence/Prefs';
 import { STAGE_H, workStage } from './atWork';
 import { bar } from './bar';
 import { h, setText } from './dom';
-import { formatNumber } from './format';
+import { formatClock, formatNumber } from './format';
 
 /** How tall the picture in the strip is, in CSS pixels. */
 export const STRIP_TALLEST = 64;
@@ -41,17 +42,27 @@ function said(
       idle.foes.length > 0
         ? `Fighting, ${idle.room + 1} of ${rooms}`
         : idle.room === 0
-          ? 'Rowing out'
+          ? `Rowing out, ${formatClock(idle.walkMs)}`
           : `On to ${idle.room + 1} of ${rooms}`;
-    // The bar is the room's foes' health gone, as a fight's is its foe's.
+    // The bar is the room's foes' health gone, as a fight's is its foe's, and the way there until then.
     const room = dungeon?.idle?.rooms[idle.room];
+    const way = dungeon?.idle && idle.room === 0 ? setOutMs(dungeon) : (room?.walkMs ?? 0);
     const cast = new Map((dungeon?.cast ?? []).map((foe) => [foe.id, foe.hp]));
     const whole = room ? room.foes.reduce((sum, id) => sum + (cast.get(id) ?? 0), 0) : 0;
     const left = idle.foes.reduce((sum, foe) => sum + foe.hp, 0);
     return {
       line: `Away at ${dungeon?.name ?? 'a dungeon'}`,
       detail: [where, runs, ...(modifier ? [modifier] : [])].join(' · '),
-      fraction: idle.foes.length > 0 && whole > 0 ? Math.max(0, 1 - left / whole) : 0,
+      fraction: Math.max(
+        0,
+        idle.foes.length > 0
+          ? whole > 0
+            ? 1 - left / whole
+            : 0
+          : way > 0
+            ? 1 - idle.walkMs / way
+            : 0,
+      ),
       target: { kind: 'dungeons' },
     };
   }

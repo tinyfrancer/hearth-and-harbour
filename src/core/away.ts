@@ -1,9 +1,9 @@
 import { advance, missingInput } from './actions';
 import { busy } from './combat';
 import type { Content } from './content';
-import { newlyOpened } from './dungeons';
+import { dungeonDef, newlyOpened } from './dungeons';
 import { fightEnded } from './fight';
-import { idleRunEnded } from './idleRun';
+import { idleRunEnded, takenUp } from './idleRun';
 import { afford, packDef } from './packing';
 import { masteryLevel, skillLevel, stat, type GameState } from './state';
 
@@ -32,12 +32,15 @@ export interface AwayReport {
   /**
    * What came of the trips under way when the game was left, or null: trips
    * home, foes felled, food eaten (and what it was) and arrows shot; whether
-   * one was the first ever home from there, and the landings that opened.
+   * one was the first ever home from there and what of its reward was taken up,
+   * and the landings that opened.
    */
   dungeon: null | {
     /** A DungeonDef id. */
     dungeon: string;
     first: boolean;
+    /** Of what that first one brought, what was taken up rather than banked (item ids). */
+    took: string[];
     /** DungeonDef ids, in chart order. */
     opened: string[];
     runs: number;
@@ -167,9 +170,12 @@ export function catchUp(
     const killed = (at: GameState): number =>
       Object.values(at.bestiary).reduce((sum, record) => sum + record.kills, 0);
     const pack = packDef(content, state.tripPack);
+    const first = !state.dungeons[id]?.clears && Boolean(after.dungeons[id]?.clears);
+    const there = dungeonDef(content, id);
     dungeon = {
       dungeon: id,
-      first: !state.dungeons[id]?.clears && Boolean(after.dungeons[id]?.clears),
+      first,
+      took: first && there ? takenUp(state, after, there, content) : [],
       opened: newlyOpened(state, after, content).map((next) => next.id),
       runs: (after.dungeons[id]?.idleRuns ?? 0) - (state.dungeons[id]?.idleRuns ?? 0),
       kills: killed(after) - killed(state),

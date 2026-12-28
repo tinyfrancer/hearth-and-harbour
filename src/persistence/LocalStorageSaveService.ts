@@ -5,6 +5,8 @@ import type { SaveService } from './SaveService';
 export const STORAGE_KEY = 'hearth-and-harbour:save';
 /** A save this build could not read is set aside here rather than destroyed. */
 export const UNREADABLE_KEY = 'hearth-and-harbour:save:unreadable';
+/** Whoever was here before the game was started over, or another save was loaded. */
+export const BEFORE_KEY = 'hearth-and-harbour:save:before';
 
 // Harvested from untitled-boomer-mmo, with one change: that one wiped a save
 // it could not migrate. This one moves it aside, so a save from a newer build
@@ -50,11 +52,39 @@ export class LocalStorageSaveService implements SaveService {
     }
   }
 
-  clear(): void {
+  putBy(): boolean {
     try {
+      const kept = localStorage.getItem(STORAGE_KEY);
+      if (kept) localStorage.setItem(BEFORE_KEY, kept);
       localStorage.removeItem(STORAGE_KEY);
+      return true;
     } catch {
-      // ignore
+      return false;
+    }
+  }
+
+  before(): GameState | null {
+    try {
+      const raw = localStorage.getItem(BEFORE_KEY);
+      return raw ? migrateGameState(JSON.parse(raw)) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  bringBack(): GameState | null {
+    const back = this.before();
+    if (!back) return null;
+    const kept = localStorage.getItem(STORAGE_KEY);
+    if (!this.save(back)) return null;
+    try {
+      if (kept) localStorage.setItem(BEFORE_KEY, kept);
+      else localStorage.removeItem(BEFORE_KEY);
+      return back;
+    } catch {
+      // Whoever is here is not to be lost for the one coming back.
+      if (kept) localStorage.setItem(STORAGE_KEY, kept);
+      return null;
     }
   }
 

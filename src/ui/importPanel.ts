@@ -5,11 +5,13 @@ import { button, h } from './dom';
 interface ImportPanelOptions {
   /** Named when loading would replace a character already here. */
   replacing?: string;
+  /** Named when somebody is put by already, whose place the one replaced would take. */
+  putBy?: string;
   onImport(state: GameState): void;
 }
 
 /** Bring a save in, from a pasted code or a chosen file. */
-export function importPanel({ replacing, onImport }: ImportPanelOptions): HTMLElement {
+export function importPanel({ replacing, putBy, onImport }: ImportPanelOptions): HTMLElement {
   const message = h('p', { class: 'problem', attrs: { role: 'alert' } });
   const confirmHolder = h('div', { class: 'stack' });
   const code = h('textarea', {
@@ -29,9 +31,11 @@ export function importPanel({ replacing, onImport }: ImportPanelOptions): HTMLEl
       onImport(result.state);
       return;
     }
-    // Loading over a character cannot be undone, so it is asked twice.
+    // Loading over a character puts them by, one deep, so it is asked twice.
     confirmHolder.append(
-      h('p', { text: `Replace ${replacing} with ${result.state.name}? This cannot be undone.` }),
+      h('p', {
+        text: `Replace ${replacing} with ${result.state.name}? ${replacing} is put by, and can be brought back.${putBy ? ` ${putBy} was put by before, and will be gone for good.` : ''}`,
+      }),
       h('div', { class: 'row' }, [
         button(`Replace ${replacing}`, () => onImport(result.state), 'danger'),
         button('Cancel', () => confirmHolder.replaceChildren()),

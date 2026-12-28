@@ -8,6 +8,9 @@ import type { GameState } from '../core/state';
 interface CreateScreenOptions {
   onCreate(name: string, look: DrawnLook): void;
   onImport(state: GameState): void;
+  /** Whoever was put by when the game was started over, or null. */
+  putBy: GameState | null;
+  bringBack(): void;
 }
 
 /** The creator, built once: its page, and the breath, moved by the app's clock. */
@@ -32,7 +35,12 @@ export function creatorScale(
 }
 
 /** The first thing a new player sees: name and dress a character, or bring a save in. */
-export function createScreen({ onCreate, onImport }: CreateScreenOptions): CreateScreen {
+export function createScreen({
+  onCreate,
+  onImport,
+  putBy,
+  bringBack,
+}: CreateScreenOptions): CreateScreen {
   let look = fullLook({});
   const figure = heroFigure(look, [], creatorScale());
   const stage = h('div', { class: 'figure stage', attrs: { 'data-figure': '' } }, [figure.el]);
@@ -92,6 +100,7 @@ export function createScreen({ onCreate, onImport }: CreateScreenOptions): Creat
         h('p', { class: 'muted', text: 'A small town, a long road, and a house to fill.' }),
       ]),
       form,
+      ...(putBy ? [button(`Bring back ${putBy.name}`, bringBack)] : []),
       importToggle,
       importHolder,
     ]),
